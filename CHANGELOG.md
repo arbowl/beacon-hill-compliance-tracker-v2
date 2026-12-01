@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-01
+
+### Fixed
+
+- A committee's recommendation that a matter be placed on file is now recognized
+  as its final report. Such referrals were judged Provisional, as if no report
+  had been made. The chamber's own "Placed on file" is still not treated as a
+  report. Bill histories are re-extracted (extractor version 11).
+
 ## [2.2.0] - 2026-11-24
 
 ### Fixed

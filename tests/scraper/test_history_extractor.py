@@ -49,6 +49,22 @@ def test_adverse_report_under_joint_rule_is_a_report():
     assert A.REPORTED in [t for t, _ in classify(text)]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Committee recommended that the matter be placed on file",
+        "Committee recommended placed on file",
+    ],
+)
+def test_recommendation_to_place_on_file_is_a_report(text: str):
+    assert [t for t, _ in classify(text)] == [A.REPORTED]
+
+
+@pytest.mark.parametrize("text", ["Placed on file", "Placed on file, in concurrence"])
+def test_chamber_placing_on_file_is_not_a_report(text: str):
+    assert A.REPORTED not in [t for t, _ in classify(text)]
+
+
 def test_recommittal_is_a_referral():
     text = (
         "Recommitted to the committee on State Administration and Regulatory Oversight"

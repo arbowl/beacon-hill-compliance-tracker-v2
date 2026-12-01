@@ -207,6 +207,13 @@ def create_action_nodes() -> list[ActionNode]:
                 re.compile(r"Reported\s+adversely\s+by\s+committee", re.I),
                 re.compile(r"Committee\s+recommended\s+ought\s+to\s+pass", re.I),
                 re.compile(r"Committee\s+recommended\s+ought\s+NOT\s+to\s+pass", re.I),
+                # A committee's report recommending the matter be placed on file is
+                # its final report; the bare "Placed on file" is the chamber's vote.
+                re.compile(
+                    r"Committee\s+recommended\s+(?:that\s+the\s+matter\s+be\s+)?"
+                    r"placed\s+on\s+file",
+                    re.I,
+                ),
                 re.compile(
                     r"ought\s+not\s+to\s+pass\s+\(under\s+Joint\s+Rule\s+\d+\)", re.I
                 ),
