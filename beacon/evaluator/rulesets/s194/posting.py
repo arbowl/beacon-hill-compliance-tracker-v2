@@ -34,6 +34,12 @@ JR1C_P3 = ClauseRef(RuleSource.JOINT, "1C", 3)
 BILLS_IN_THE_THIRD_READING = "H36"
 """Examines and corrects bills ordered to a third reading (House Rule 22), reporting
 changes as amendments; it takes no vote on the legislation for HR 17B to record."""
+RULES_ACTING_CONCURRENTLY = "J40"
+"""The committees on Rules of the two branches, acting concurrently. JR 1D binds
+joint standing committees (the 31 of JR 1), special joint committees and joint
+special committees; the Rules committees are none of these. The joint rules that
+bind them name them beside joint committees (JR 10, JR 30) and 1D does not."""
+_NO_VOTE_RECORD = frozenset({BILLS_IN_THE_THIRD_READING, RULES_ACTING_CONCURRENTLY})
 VOTE_WINDOW = timedelta(hours=48)
 LATE_TOLERANCE = timedelta(days=3)
 _BASIS_TEXT = {PublicBasis.SITE_POSTED: "posted", PublicBasis.FILE_CREATED: "created"}
@@ -161,7 +167,10 @@ def _chamber(tenure: Tenure) -> Chamber:
 
 @dataclass(frozen=True)
 class VotesPosted:
-    """Joint (JR 1D) and House (HR 17B) committee votes: posted within 48 hours."""
+    """Joint (JR 1D) and House (HR 17B) committee votes: posted within 48 hours.
+
+    Not owed by Bills in the Third Reading or the Rules committees acting
+    concurrently, which neither rule reaches."""
 
     requirement_id: RequirementId = RequirementId.VOTES_POSTED
     clauses: tuple[ClauseRef, ...] = (JR1D_P14, HR17B_P1)
@@ -170,7 +179,7 @@ class VotesPosted:
         """Owed once the committee voted: a vote record, or a non-automatic report."""
         if (
             _chamber(tenure) not in _VOTE_CLAUSE
-            or tenure.committee_id == BILLS_IN_THE_THIRD_READING
+            or tenure.committee_id in _NO_VOTE_RECORD
         ):
             return []
         evidence = facts.document(DocumentKind.VOTES, tenure.committee_id)
@@ -186,7 +195,7 @@ class VotesPosted:
             tenure.report is None
             and tenure.discharged_on is None
             and _chamber(tenure) in _VOTE_CLAUSE
-            and tenure.committee_id != BILLS_IN_THE_THIRD_READING
+            and tenure.committee_id not in _NO_VOTE_RECORD
         )
 
     def check(

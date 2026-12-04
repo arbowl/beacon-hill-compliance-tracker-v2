@@ -13,8 +13,8 @@ from beacon.domain.evaluation import RequirementResult, StepRole
 from beacon.domain.evaluation import RequirementStatus as S
 from beacon.domain.ids import BillKey
 from beacon.domain.observations import ActionType as A
+from beacon.domain.observations import Branch, Observation
 from beacon.domain.observations import DocumentKind as D
-from beacon.domain.observations import Observation
 from beacon.domain.provenance import ClauseRef, RuleSource
 from beacon.evaluator.facts import project
 from beacon.evaluator.rulesets.s194.posting import SummaryPosted, VotesPosted
@@ -158,6 +158,21 @@ class TestVotesPosted:
         (tenure,) = facts.tenures_for("H36")
         assert tenure.report is not None
         assert VotesPosted().obligations(facts, tenure) == []
+
+    def test_rules_acting_concurrently_owe_no_vote(self):
+        # S3032: an extension order referred to the committees on Rules of the two
+        # branches, acting concurrently, and reported four days later. JR 1D binds
+        # joint committees, which the Rules committees are not.
+        rows = [
+            row("2026-03-26", A.REFERRED, "J40", branch=Branch.SENATE),
+            row("2026-03-30", A.REPORTED, branch=Branch.SENATE),
+        ]
+        facts = project(BillKey(194, "S3032"), [history("S3032", rows)])
+        (tenure,) = facts.tenures_for("J40")
+        assert tenure.report is not None
+        requirement = VotesPosted()
+        assert requirement.obligations(facts, tenure) == []
+        assert not requirement.awaits(facts, tenure)
 
     def test_unreported_without_vote_has_no_obligation(self):
         assert results(VotesPosted(), HEARD, [], "2025-11-18") == []
