@@ -5,10 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.2.2] - 2026-12-04
+## [2.3.1] - 2026-12-04
 
 ### Fixed
 
+- A House bill before a joint committee that has not yet been heard is no longer
+  due by the third Wednesday in March of the second annual session (March 18,
+  2026). Every House Rule 27 deadline runs from the hearing, and a matter heard
+  after the third Wednesday of December is due 60 days after it is heard or by
+  the March date, whichever is later, so the March date does not bar a matter
+  still to be heard. Such a matter is now due by the final day of the General
+  Court unless a hearing sets an earlier date. Bills referred after the March
+  date had been judged late from the day they were referred. In the December 4
+  data, 316 referrals on 313 bills move from Unmet to Met or Provisional, and
+  203 bills are no longer Non-Compliant.
 - The plain-language summary requirement now cites Joint Rule 1C (2), where it is
   found. It was cited as Joint Rule 1B, which requires a hearing on each matter: the
   rule text loader missed the "1C (1)." heading and read all of Joint Rule 1C as part

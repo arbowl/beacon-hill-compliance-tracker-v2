@@ -149,18 +149,26 @@ class ReportOutDeadline:
         ]
         held = [d for d in tenure.hearing_dates() if d <= today]
         if not held:
+            # Every House Rule 27 deadline runs from the hearing, and a matter
+            # heard after December is due 60 days after it or by the March
+            # cutoff, whichever is later: the March cutoff does not bar a
+            # matter not yet heard. Only the session's end bounds it.
+            end = cal.last_day()
             steps.append(
                 DerivationStep(
                     description=(
-                        f"No hearing held as of {today}: no final report may be made "
-                        f"after the {cutoff.description}"
+                        f"No hearing held as of {today}: the House rule deadline "
+                        "runs from the hearing, and a matter heard after the "
+                        f"{december.description} is due 60 calendar days after it "
+                        f"is heard or the {cutoff.description}, whichever is "
+                        f"later; no later than the {end.description}"
                     ),
-                    value=cutoff.value,
+                    value=end.value,
                     role=StepRole.BASE_DUE,
                     clause=HR27_P2,
                 )
             )
-            return _Deadline(cutoff.value, tuple(steps), (), awaiting_hearing=True)
+            return _Deadline(end.value, tuple(steps), (), awaiting_hearing=True)
         heard_on = held[0]
         evidence = [n.evidence for n in tenure.hearing_notices]
         steps.append(
