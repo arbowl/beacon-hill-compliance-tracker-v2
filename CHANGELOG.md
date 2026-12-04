@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A House bill before a joint committee that has not yet been heard is no longer
   due by the third Wednesday in March of the second annual session (March 18,
-  2026). Every House Rule 27 deadline runs from the hearing, and a matter heard
+  2026). House Rule 27 deadline runs from the hearing and a matter heard
   after the third Wednesday of December is due 60 days after it is heard or by
   the March date, whichever is later, so the March date does not bar a matter
   still to be heard. Such a matter is now due by the final day of the General
