@@ -293,6 +293,25 @@ class TestJointRule10:
         rows = [row(referred, A.REFERRED, "J24")]
         assert check("S1", rows, "2026-01-01", committee_id="J24").due == due
 
+    def test_late_referral_capped_at_session_end(self):
+        result = check("S1", [row("2026-12-01", A.REFERRED, "J19")], "2026-12-04")
+        assert result.status == S.PROVISIONAL
+        assert result.due == date(2027, 1, 5)
+        assert result.derivation[-1].role == StepRole.CAP
+        assert "General Court" in result.derivation[-1].description
+
+    def test_extension_past_session_end_is_capped(self):
+        rows = [
+            row("2025-02-27", A.REFERRED, "J19"),
+            senate_extension("2025-11-20", "2027-03-01"),
+        ]
+        assert check("S1", rows, "2026-12-04").due == date(2027, 1, 5)
+
+    def test_deadline_within_session_is_not_capped(self):
+        result = check("S1", [row("2026-10-01", A.REFERRED, "J19")], "2026-10-02")
+        assert result.due == date(2026, 11, 30)
+        assert all(s.role != StepRole.CAP for s in result.derivation)
+
 
 class TestScope:
     def test_house_committee_generates_no_obligation(self):

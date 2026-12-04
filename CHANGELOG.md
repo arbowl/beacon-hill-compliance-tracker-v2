@@ -5,6 +5,62 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.2] - 2026-12-04
+
+### Changed
+
+- Report-out deadlines are now capped at the final day of the General Court
+  (January 5, 2027 for the 194th), the eve of the next one convening. A late
+  referral's 60 days or an extension could compute a later date, but a matter
+  not reported by then never will be. The derivation shows the cap as its own
+  step. No classifications change today; only the due dates shown for those
+  matters move earlier.
+
+## [2.2.1] - 2026-12-01
+
+### Fixed
+
+- A committee's recommendation that a matter be placed on file is now recognized
+  as its final report. Such referrals were judged Provisional, as if no report
+  had been made. The chamber's own "Placed on file" is still not treated as a
+  report. Bill histories are re-extracted (extractor version 11).
+
+## [2.2.0] - 2026-11-24
+
+### Fixed
+
+- A bill that a committee lists only because it accompanied a study order or new
+  draft the committee held, as many bills before the House and Senate Rules
+  committees did, is no longer judged Provisional with no referral found. It is now
+  shown as "No applicable requirements", with a link to the order or draft, which
+  is checked in its place. Site bundles name that document in a new `carried_by`
+  field.
+- A referral to "the committee on Rules of the two branches, acting concurrently"
+  is now attributed to the Joint Committee on Rules (J40) rather than House Rules,
+  and the plural "committees on Rules of the two branches" is now recognized as a
+  referral at all. Bill histories are re-extracted (extractor version 9).
+- A new draft substituted on the Senate floor for a bill ordered to a third
+  reading is no longer judged Provisional with no referral found under the Senate
+  Committee on Bills in the Third Reading. The committee held only the bill it
+  replaced, which is linked and checked instead.
+- Referrals worded "the House committee on …" or "the temporary committee on …",
+  and two misspelled committee names, are now recognized. Bill histories are
+  re-extracted (extractor version 10).
+- Referrals to the retired Joint Committee on Elder Affairs are now recognized,
+  as those to the retired Joint Committee on Agriculture already were.
+
+### Changed
+
+- Committee votes taken before the posting rule took effect are exempt, as
+  hearings announced before the joint rules already were: House votes before
+  February 25, 2025 (the House rules) and joint committee votes before June 26,
+  2025 (the joint rules). Ruleset version 10.
+- Where the legislative record itself leaves out how a bill came before a
+  committee, a gap reviewed by hand, the referral is shown as "No applicable
+  requirements" with a note explaining what the record omits. Site bundles carry
+  the new `record_incomplete` reason and a `note` field. One referral the history
+  omits, but that the committee's recorded vote demonstrates, is now judged.
+
 ## [2.1.0] - 2026-11-23
 
 ### Added
@@ -35,12 +91,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   committee on Bills in the Third Reading (House Rule 22, Senate Rule 33), until it is
   read third or the committee's report is accepted. Previously only an explicit
   "Referred to the committee on Bills in the Third Reading" counted, which the
-  histories rarely record, so most bills listed by those committees were judged
+  histories rarely record; most bills listed by those committees were judged
   Provisional with no referral found.
 - A committee vote posted on the bill that reported another in part, as with
   "Reported, in part, by H4000" or "Reported on a part of H4931", now counts for the
   bill reported. Previously only the bill's own Committee Vote tab and bills it
-  accompanied were searched, so these bills were judged to have no posted vote.
+  accompanied were searched; these bills were judged to have no posted vote.
 - A bill recommitted to a committee that had already reported on it is now tracked as a
   new referral to that committee. Previously the recommittal was not recognized.
 - A hearing announced again for the same date, as the Legislature's site does when it
@@ -62,7 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Committees that hold no hearings, such as the House Committee on Rules, can now have
   their vote records judged. Previously their empty hearings list was not recorded,
-  so the search for a vote record never counted as complete. Bills those committees
+  and the search for a vote record never counted as complete. Bills those committees
   reported stayed Provisional indefinitely, even when no vote record was ever posted.
   Such bills may now move from "Provisional" to "Non-Compliant" under House Rule 17B.
 - A bill history entry that lists extra procedural steps before the final referral, such
@@ -70,7 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the committee on ...", is now read as a referral to that last committee.
 - A bill history entry reading "Reported date extended to ..." is now read as a
   reporting deadline extension. Previously it was read as the committee reporting
-  the bill, so the extension date was taken as the report date. Affected bills may
+  the bill; the extension date was taken as the report date. Affected bills may
   move from "Non-Compliant" to "Provisional" or "Compliant".
 - A bill history entry reading "Reporting date extended until ..." is now read as a
   reporting deadline extension. Previously it was not recognized, and the bill was
