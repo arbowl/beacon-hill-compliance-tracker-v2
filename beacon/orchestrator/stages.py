@@ -1010,6 +1010,11 @@ def evaluate(ctx: Context, committee_id: str, as_of: datetime | None = None) -> 
     bills = ctx.store.inventory.bills_for(s.session, committee_id)
     hearing_pages = _committee_hearings(ctx, committee_id)
 
+    def histories(bill_id: str) -> list[Observation]:
+        return ctx.store.observations.for_bill(
+            s.session, bill_id, ObservationKind.BILL_HISTORY
+        )
+
     def work(tracker: Tracker) -> dict[str, int]:
         labels: Counter[str] = Counter()
         for bill in bills:
@@ -1019,6 +1024,7 @@ def evaluate(ctx: Context, committee_id: str, as_of: datetime | None = None) -> 
                 observations,
                 hearing_pages,
                 as_of=moment,
+                vehicle_history=histories,
             )
             evaluations = evaluate_facts(
                 facts, committee_id, ruleset, ctx.clauses, moment, tracker.run_id
@@ -1028,6 +1034,9 @@ def evaluate(ctx: Context, committee_id: str, as_of: datetime | None = None) -> 
             )
             ctx.store.evaluations.append_many(evaluations)
             ctx.store.evaluations.append_no_requirements(owed_nothing)
+            # A reviewed record gap that no longer applies: the history changed.
+            if stale := sum(g.committee_id == committee_id for g in facts.stale_gaps):
+                labels["record_gap_stale"] += stale
             labels.update(e.label.value for e in evaluations)
             labels.update(n.reason.value for n in owed_nothing)
             if evaluations:

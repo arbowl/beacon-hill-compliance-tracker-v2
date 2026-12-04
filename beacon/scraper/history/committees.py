@@ -7,10 +7,11 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-RETIRED_AGRICULTURE = date(2025, 6, 26)
-"""The Joint Committee on Agriculture stopped meeting when the joint rules were
-adopted; its matters were re-referred to Agriculture and Fisheries, which the
-histories also abbreviate as "Agriculture"."""
+JOINT_RULES_ADOPTED = date(2025, 6, 26)
+"""Committees the joint rules did not continue stopped meeting on adoption; their
+matters were re-referred the next day. The Joint Committee on Agriculture gave way
+to Agriculture and Fisheries, which the histories also abbreviate as
+"Agriculture", and Elder Affairs to Aging and Independence."""
 
 
 class CommitteeChamber(StrEnum):
@@ -30,6 +31,8 @@ class CommitteeAlias:
         canonical_name: Full official committee name
         chamber: Chamber type (House, Senate, or Joint)
         short_names: List of name variations for matching
+        misspellings: Clerk's misspellings seen in histories; matched exactly,
+            never as substrings, to keep a typo from widening what a name matches
     """
 
     id: str
@@ -37,6 +40,7 @@ class CommitteeAlias:
     chamber: CommitteeChamber
     short_names: list[str]
     active_until: date | None = None
+    misspellings: tuple[str, ...] = ()
 
     def active_on(self, on: date | None) -> bool:
         """Whether the committee existed on a date (always, if no date)."""
@@ -129,6 +133,7 @@ _COMMITTEES: list[CommitteeAlias] = [
             "House Committee on Steering, Policy and Scheduling",
             "House Steering, Policy and Scheduling",
         ],
+        misspellings=("House Steering, Policy and Schedule",),  # S2960
     ),
     CommitteeAlias(
         "H53",
@@ -262,6 +267,7 @@ _COMMITTEES: list[CommitteeAlias] = [
             "State Administration and Regulatory Oversight",
             "Joint Committee on State Administration and Regulatory Oversight",
         ],
+        misspellings=("State Administration and Reglatory Oversight",),  # H3599
     ),
     CommitteeAlias(
         "J26",
@@ -358,7 +364,14 @@ _COMMITTEES: list[CommitteeAlias] = [
         "J40",
         "Joint Committee on Rules",
         CommitteeChamber.JOINT,
-        ["Rules", "Joint Committee on Rules", "Joint Rules"],
+        [
+            "Rules",
+            "Joint Committee on Rules",
+            "Joint Rules",
+            # "Referred to the committee on Rules of the two branches, acting
+            # concurrently": the House and Senate Rules committees sitting jointly.
+            "Rules of the two branches",
+        ],
     ),
     CommitteeAlias(
         "J43",
@@ -374,7 +387,14 @@ _COMMITTEES: list[CommitteeAlias] = [
         "Joint Committee on Agriculture",
         CommitteeChamber.JOINT,
         ["Agriculture", "Joint Committee on Agriculture"],
-        active_until=RETIRED_AGRICULTURE,
+        active_until=JOINT_RULES_ADOPTED,
+    ),
+    CommitteeAlias(
+        "J20",
+        "Joint Committee on Elder Affairs",
+        CommitteeChamber.JOINT,
+        ["Elder Affairs", "Joint Committee on Elder Affairs"],
+        active_until=JOINT_RULES_ADOPTED,
     ),
     CommitteeAlias(
         "J45",
@@ -518,8 +538,8 @@ COMMITTEE_REGISTRY: dict[str, CommitteeAlias] = {c.id: c for c in _COMMITTEES}
 def normalize_committee_name(raw_name: str, on: date | None = None) -> str | None:
     """Normalize a committee name to its committee ID.
 
-    With a date, committees retired before it are skipped, so a name shared by
-    a retired committee and its successor resolves by when it was used.
+    With a date, committees retired before it are skipped. A name shared by a
+    retired committee and its successor then resolves by when it was used.
 
     Args:
         raw_name: Raw committee name from action text
@@ -538,14 +558,29 @@ def normalize_committee_name(raw_name: str, on: date | None = None) -> str | Non
         for variant in committee.short_names:
             if variant.lower() == cleaned:
                 return committee.id
+    collapsed = " ".join(cleaned.split())
+    for committee in active:
+        if any(m.lower() == collapsed for m in committee.misspellings):
+            return committee.id
 
-    # Second pass: Try substring matches
+    # Second pass: substring matches. The alias found earliest wins, since a
+    # trailing clause may name another committee ("House Ways and Means, with the
+    # amendment ... by the committee on Health Care Financing pending"); among
+    # those starting together the longest wins (e.g. "Rules of the two branches"
+    # beats the "Rules" inside it).
+    best: tuple[int, int, str] | None = None
     for committee in active:
         for variant in committee.short_names:
-            if variant.lower() in cleaned or cleaned in variant.lower():
-                return committee.id
-
-    return None
+            lowered = variant.lower()
+            if lowered in cleaned:
+                key = (cleaned.index(lowered), -len(lowered), committee.id)
+            elif cleaned in lowered:
+                key = (0, -len(lowered), committee.id)
+            else:
+                continue
+            if best is None or key[:2] < best[:2]:
+                best = key
+    return best[2] if best else None
 
 
 def normalize_branch_name(raw_branch: str) -> str:

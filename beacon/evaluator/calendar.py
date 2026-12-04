@@ -78,3 +78,18 @@ class SessionCalendar:
         value = date(self.year(annual), month, day)
         phrase = f"{calendar.month_name[month]} {day}"
         return CalendarDate(value, self._describe(phrase, annual, value))
+
+    def last_day(self) -> CalendarDate:
+        """Final day of the General Court: the eve of the next one convening.
+
+        The next General Court convenes on the first Wednesday in January after
+        the second annual session; anything not acted on by the day before can
+        no longer be acted on at all.
+        """
+        convenes = SessionCalendar(self.session + 1).nth_weekday(
+            1, Weekday.WEDNESDAY, 1, AnnualSession.FIRST
+        )
+        value = convenes.value - timedelta(days=1)
+        return CalendarDate(
+            value, f"final day of the {self.session}th General Court ({value})"
+        )

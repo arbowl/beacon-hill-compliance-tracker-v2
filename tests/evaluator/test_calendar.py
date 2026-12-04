@@ -48,3 +48,9 @@ def test_descriptions_are_readable(cal: SessionCalendar):
     fixed = cal.fixed(10, 1, AnnualSession.FIRST)
     assert fixed.value == date(2025, 10, 1)
     assert fixed.description == "October 1 of the first annual session (2025-10-01)"
+
+
+def test_last_day_is_eve_of_next_general_court(cal: SessionCalendar):
+    end = cal.last_day()
+    assert end.value == date(2027, 1, 5)
+    assert end.description == "final day of the 194th General Court (2027-01-05)"

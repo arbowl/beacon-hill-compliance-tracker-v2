@@ -1,6 +1,6 @@
 """Joint committee report-out deadlines (Joint Rules 10 and 30, House Rule 27)."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from beacon.domain.evaluation import (
@@ -73,7 +73,21 @@ class ReportOutDeadline:
             deadline = late_hcf
         else:
             deadline = self._house_deadline(tenure, today)
-        return self._outcome(obligation, tenure, deadline, today)
+        return self._outcome(obligation, tenure, self._cap_at_end(deadline), today)
+
+    def _cap_at_end(self, deadline: _Deadline) -> _Deadline:
+        end = self.calendar.last_day()
+        if deadline.due <= end.value:
+            return deadline
+        step = DerivationStep(
+            description=(
+                f"Capped at the {end.description}: the session ends before "
+                "the computed deadline"
+            ),
+            value=end.value,
+            role=StepRole.CAP,
+        )
+        return replace(deadline, due=end.value, steps=(*deadline.steps, step))
 
     def _late_hcf_deadline(self, facts: BillFacts, tenure: Tenure) -> _Deadline | None:
         if tenure.committee_id != HEALTH_CARE_FINANCING:
@@ -233,7 +247,7 @@ class ReportOutDeadline:
             DerivationStep(
                 description=(
                     "Filed in the Senate: no Senate rule sets a joint committee "
-                    "deadline, so the Joint Rule 10 default applies"
+                    "deadline; the Joint Rule 10 default applies"
                 ),
                 clause=JR10_P2,
             ),
