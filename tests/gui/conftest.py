@@ -35,7 +35,7 @@ def populated(settings: Settings) -> Settings:
         blobs=FileBlobStore(settings.blob_dir),
         fetcher=FixtureFetcher(clock, fixture_pages()),
         clock=clock,
-        clauses=ClauseIndex.load(RULES),
+        clauses=ClauseIndex.load(RULES / "s194"),
     )
     runner.execute(ctx, RunRequest(plan="mvp"))
     store.close()

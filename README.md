@@ -36,7 +36,7 @@ over old data and parser fixes can be applied to pages already captured.
   +-----------+                                         +---------+
         |
         v
-  data/reports/<date>/<committee>.json, <committee>_audit.html
+  data/reports/<session>/<ruleset>/<date>/<committee>.json, <committee>_audit.html
 ```
 
 `run mvp` = collect, scrape, reextract, evaluate, report (committee by committee;
@@ -56,8 +56,8 @@ uv sync
 data_dir = "data"          # store, blobs, reports, logs, events
 session = 194
 committees = ["J19"]       # default scope; "all" = every listed committee; "joint", "house", "senate" = that chamber only
-ruleset = "s194"
-rules_dir = "rules"        # verbatim JOINT.md, HOUSE.md, SENATE.md
+ruleset = "s194"           # must be registered and cover `session`; only publishable rulesets push
+rules_dir = "rules"        # one folder of verbatim JOINT.md, HOUSE.md, SENATE.md per ruleset
 
 [fetch]
 min_interval = 0.5         # seconds between requests to the site
@@ -85,6 +85,7 @@ uv run beacon run offline                     # re-check stored data, no network
 uv run beacon --as-of 2026-03-18 evaluate     # as things stood on a date
 uv run beacon --full scrape                   # search every bill's documents again
 uv run beacon report                          # rewrite reports from the latest evaluation
+uv run beacon --committee all diff s194 demo  # compare two rulesets over the same records
 uv run beacon serve                           # control center at http://127.0.0.1:8765
 ```
 
@@ -120,12 +121,31 @@ The control center answers only requests addressed to `127.0.0.1` or `localhost`
 data/
   beacon.db                      runs, captures, inventory, observations, evaluations
   blobs/                         every fetched page, gzip, by sha256
-  reports/<date>/                <committee>.json, <committee>_audit.html
+  reports/<session>/<ruleset>/<date>/
+                                 <committee>.json, <committee>_audit.html, site bundles
+  reports/<session>/diffs/<base>..<candidate>/<date>/
+                                 diff.json, diff.html
   events/                        <run_id>.jsonl, plan-<id>.jsonl (live progress)
   logs/beacon.log
   spotcheck/<sample id>/         dossiers, answer keys, rules.md, manifest.json
 audits/ledger.jsonl              spot-check verdicts (committed)
 ```
+
+## Rulesets and comparisons
+
+A ruleset (`beacon/evaluator/rulesets/<id>/`) owns everything session-specific about
+the rules: requirements, dates, exemptions, committee quirks. It declares the
+sessions whose records it may evaluate, its folder of rule text under `rules/`, and
+whether it is publishable (adopted rules, accepted by the site). Code outside the
+rulesets sees only the contract in `rulesets/base.py` and the shared requirement ids
+in `beacon/domain/requirements.py`; a ruleset imports nothing from another.
+
+To swap rulesets, change `ruleset` in `beacon.toml`; each ruleset's evaluations and
+reports are kept apart. `beacon diff <base> <candidate>` projects each bill once and
+evaluates it under both rulesets at one moment, writing what changes: where each
+referral lands under each, and every requirement whose outcome differs, with both
+derivations. A proposal is projected onto past records by listing that session.
+`demo` is a fictional, unpublishable ruleset that exercises all of this.
 
 ## Spot checks
 
@@ -184,11 +204,12 @@ be corrected later, and the site keeps the earlier text.
 
 | To change | Edit | Then |
 |---|---|---|
-| A rule's interpretation | `beacon/evaluator/rulesets/s194/` (bump `version` in `ruleset.py`) | `run offline` |
+| A rule's interpretation | `beacon/evaluator/rulesets/<id>/` (bump `version` in `ruleset.py`) | `run offline` |
+| A new ruleset | copy a folder under `beacon/evaluator/rulesets/` and under `rules/`, register it in `registry.py`, pin its clauses in `tests/evaluator/test_rulesets.py` | `diff` against the current one |
 | How history rows are read | `beacon/scraper/history/` (bump `EXTRACTOR_VERSION`) | `run offline` |
 | How documents are found | `beacon/scraper/documents/` (bump `FINDER_VERSION`) | `run offline`; new pages need `run mvp` |
 | Committee names | `beacon/scraper/history/committees.py` (retired names: `active_until`) | bump `EXTRACTOR_VERSION` and `FINDER_VERSION`, `run offline` |
-| Rule text | `rules/*.md` (reports flag verdicts judged against older text) | `run offline` |
+| Rule text | `rules/<id>/*.md` (reports flag verdicts judged against older text); re-pin in `tests/evaluator/test_rulesets.py` after checking every reference | `run offline` |
 | Page noise ignored when detecting changes | `beacon/adapters/site.py` | none |
 
 Checks:

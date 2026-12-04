@@ -111,6 +111,10 @@ class ObservationRepo(Protocol):
 
     def of_kind(self, kind: ObservationKind) -> list[Observation]: ...
 
+    def for_committee(
+        self, session: int, committee_id: str, kind: ObservationKind
+    ) -> list[Observation]: ...
+
     def get(self, observation_id: UUID) -> Observation: ...
 
 

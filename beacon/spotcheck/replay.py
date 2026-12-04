@@ -89,16 +89,16 @@ class Replayer:
         self._ruleset = ruleset
         self._as_of = as_of
         self._run_id = run_id
-        self._hearings: dict[str, list[Observation]] | None = None
+        self._hearings: dict[tuple[int, str], list[Observation]] = {}
         self._bills: dict[tuple[int, str], dict[str, BillRecord]] = {}
 
-    def _committee_hearings(self, committee_id: str) -> list[Observation]:
-        if self._hearings is None:
-            self._hearings = {}
-            for o in self._store.observations.of_kind(ObservationKind.HEARING):
-                if o.committee_id is not None:
-                    self._hearings.setdefault(o.committee_id, []).append(o)
-        return self._hearings.get(committee_id, [])
+    def _committee_hearings(self, session: int, committee_id: str) -> list[Observation]:
+        key = (session, committee_id)
+        if key not in self._hearings:
+            self._hearings[key] = self._store.observations.for_committee(
+                session, committee_id, ObservationKind.HEARING
+            )
+        return self._hearings[key]
 
     def _bill(self, session: int, committee_id: str, bill_id: str) -> BillRecord | None:
         key = (session, committee_id)
@@ -107,9 +107,9 @@ class Replayer:
             self._bills[key] = {b.bill_id: b for b in bills}
         return self._bills[key].get(bill_id)
 
-    def _docketed(self, committee_id: str, bill_id: str) -> tuple[Observation, ...]:
+    def _docketed(self, bill: BillKey, committee_id: str) -> tuple[Observation, ...]:
         latest: dict[str, tuple[Observation, HearingPayload]] = {}
-        for o in self._committee_hearings(committee_id):
+        for o in self._committee_hearings(bill.session, committee_id):
             payload = o.payload
             if not isinstance(payload, HearingPayload):
                 continue
@@ -117,7 +117,7 @@ class Replayer:
             if held is None or _recency(o) > _recency(held[0]):
                 latest[payload.hearing_id] = (o, payload)
         docketed = sorted(
-            (pair for pair in latest.values() if bill_id in pair[1].docket),
+            (pair for pair in latest.values() if bill.bill_id in pair[1].docket),
             key=lambda pair: (pair[1].hearing_date or date.max, pair[1].hearing_id),
         )
         return tuple(o for o, _ in docketed)
@@ -129,7 +129,7 @@ class Replayer:
         facts = project(
             BillKey(bill.session, bill.bill_id),
             observations,
-            self._committee_hearings(committee_id),
+            self._committee_hearings(bill.session, committee_id),
             as_of=self._as_of,
             vehicle_history=lambda b: self._store.observations.for_bill(
                 bill.session, b, ObservationKind.BILL_HISTORY
@@ -173,7 +173,7 @@ class Replayer:
             history=history,
             history_url=url,
             raw_rows=rows,
-            hearings=self._docketed(committee_id, bill.bill_id),
+            hearings=self._docketed(bill, committee_id),
             searches=tuple(
                 o for o in scoped if o.kind == ObservationKind.DOCUMENT_SEARCH
             ),

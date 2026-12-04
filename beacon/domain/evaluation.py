@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, model_validator
 from beacon.domain.evidence import EvidenceRef
 from beacon.domain.ids import BillKey
 from beacon.domain.provenance import ClauseRef
+from beacon.domain.requirements import RequirementId
 
 
 class RequirementStatus(StrEnum):
@@ -73,7 +74,7 @@ class RequirementResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    requirement_id: str
+    requirement_id: RequirementId
     obligation_id: str
     status: RequirementStatus
     reason: ProvisionalReason | None = None
@@ -148,7 +149,7 @@ class NoRequirements(BaseModel):
     ruleset_id: str
     ruleset_version: str
     as_of: AwareDatetime
-    awaiting: tuple[str, ...] = ()
+    awaiting: tuple[RequirementId, ...] = ()
     carried_by: str | None = None
     record_gap: str | None = None
 

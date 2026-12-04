@@ -19,9 +19,9 @@ from beacon.domain.ids import Chamber
 from beacon.domain.local_time import local_date
 from beacon.domain.observations import ActionType
 from beacon.domain.provenance import ClauseRef, RuleSource
+from beacon.domain.requirements import RequirementId
 from beacon.evaluator.facts import BillFacts, Hearing, Tenure
 from beacon.evaluator.rulesets.base import Obligation
-from beacon.evaluator.rulesets.s194.requirements import S194Requirement
 
 JR1D_P4 = ClauseRef(RuleSource.JOINT, "1D", 4)
 SR12_P2 = ClauseRef(RuleSource.SENATE, "12", 2)
@@ -133,7 +133,7 @@ def _set_aside(hearing: Hearing) -> list[DerivationStep]:
 class HearingNotice:
     """Hearings must be announced, with the required notice, before they are held."""
 
-    requirement_id: str = S194Requirement.HEARING_NOTICE.value
+    requirement_id: RequirementId = RequirementId.HEARING_NOTICE
     clauses: tuple[ClauseRef, ...] = (JR1D_P4, SR12_P2, HR17A_P15, HR7B_P1)
 
     def awaits(self, facts: BillFacts, tenure: Tenure) -> bool:

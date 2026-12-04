@@ -14,11 +14,12 @@ from beacon.domain.evaluation import (
     RequirementStatus,
     TenureEvaluation,
 )
+from beacon.domain.requirements import RequirementId
 from beacon.evaluator.clauses import ClauseIndex
 from beacon.evaluator.facts import BillFacts
 from beacon.evaluator.rulesets.base import Ruleset
 
-TENURE_OBSERVED = "tenure_observed"
+TENURE_OBSERVED = RequirementId.TENURE_OBSERVED
 _ID_NAMESPACE = UUID("6f1c3b2e-5d4a-4f7e-9a0b-2c8d1e3f4a5b")
 
 
@@ -83,8 +84,10 @@ def evaluate(
     only by accompanying a bill it held, which is judged in its stead (see
     no_requirements), and so does a reviewed gap in the record. Any other bill
     with no observed tenure before the committee yields one Provisional
-    evaluation with reason MISSING_DATA.
+    evaluation with reason MISSING_DATA. Raises SessionNotCovered for a bill of
+    a session the ruleset does not cover.
     """
+    ruleset.require_session(facts.bill.session)
     tenures = facts.tenures_for(committee_id)
     if not tenures and (
         facts.origin is not None
@@ -148,7 +151,8 @@ def no_requirements(
     requirement arose. Each names the requirements still awaited, if any. A bill
     with no tenure that a vehicle carried before the committee yields one item
     naming the vehicle; one whose record omits its transfer there, one item
-    explaining the gap."""
+    explaining the gap. Raises SessionNotCovered as evaluate() does."""
+    ruleset.require_session(facts.bill.session)
     gap = facts.unrecorded_before(committee_id)
     if not facts.tenures_for(committee_id) and gap is not None:
         return [

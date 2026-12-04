@@ -29,7 +29,7 @@ Read `rules.md` once. Then for each item:
 1. Read only the dossier. Using the raw history rows, hearings, document searches,
    and the rule text, work out what each requirement's outcome should be and the
    resulting label. Write the prediction to `predictions.md` in the sample
-   directory before opening the key. Use `rules/*.md` for any rule not in `rules.md`.
+   directory before opening the key. Use `rules/<ruleset>/*.md` for any rule not in `rules.md`.
 2. Read the key and compare layer by layer:
    - **extraction**: raw row -> classified type, committee, hearing date, deadline.
    - **tenure**: classified rows -> referral, notices, extensions, report, discharge.

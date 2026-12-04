@@ -22,7 +22,6 @@ from beacon.adapters.blobs import FileBlobStore
 from beacon.adapters.clock import SystemClock
 from beacon.adapters.sqlite_store import SqliteStore
 from beacon.config import Settings, load_settings
-from beacon.evaluator.clauses import ClauseIndex
 from beacon.gui import views
 from beacon.gui.broadcast import BroadcastSink
 from beacon.gui.control import (
@@ -76,7 +75,7 @@ def build_app(
     scheduler = Scheduler(preferences, jobs.start, clock)
     store = SqliteStore(settings.db_path)
     blobs = FileBlobStore(settings.blob_dir)
-    clauses = ClauseIndex.load(settings.rules_dir)
+    clauses = settings.rules.load_clauses(settings.rules_dir)
     page = files("beacon.gui").joinpath("static/index.html").read_text(encoding="utf-8")
 
     async def index(_: Request) -> Response:

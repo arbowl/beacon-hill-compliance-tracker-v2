@@ -6,7 +6,10 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, model_validator
+
+from beacon.evaluator.rulesets import registry
+from beacon.evaluator.rulesets.base import Ruleset
 
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -55,7 +58,11 @@ class SiteSettings(BaseModel):
 
 
 class Settings(BaseModel):
-    """Top-level configuration."""
+    """Top-level configuration.
+
+    ruleset must be registered and cover session; rules_dir holds one folder of
+    rule text per ruleset.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -69,6 +76,16 @@ class Settings(BaseModel):
     schedule: ScheduleSettings = ScheduleSettings()
     site: SiteSettings = SiteSettings()
 
+    @model_validator(mode="after")
+    def _ruleset_covers_session(self) -> "Settings":
+        registry.get(self.ruleset).require_session(self.session)
+        return self
+
+    @property
+    def rules(self) -> Ruleset:
+        """The configured ruleset."""
+        return registry.get(self.ruleset)
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "beacon.db"
@@ -80,6 +97,11 @@ class Settings(BaseModel):
     @property
     def report_dir(self) -> Path:
         return self.data_dir / "reports"
+
+    @property
+    def ruleset_report_dir(self) -> Path:
+        """Reports of this session under the configured ruleset."""
+        return self.report_dir / str(self.session) / self.ruleset
 
     def fingerprint(self) -> str:
         """sha256 of the settings, recorded on every run."""

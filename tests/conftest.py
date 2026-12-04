@@ -6,7 +6,8 @@ import pytest
 
 from beacon.evaluator.clauses import ClauseIndex
 
-RULES_DIR = Path(__file__).resolve().parents[1] / "rules"
+RULES_ROOT = Path(__file__).resolve().parents[1] / "rules"
+RULES_DIR = RULES_ROOT / "s194"
 
 
 @pytest.fixture(scope="session")

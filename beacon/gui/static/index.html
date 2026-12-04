@@ -210,10 +210,6 @@ const DOING = {collect: "Finding the committee's bills", scrape: "Reading bill p
                evaluate: "Checking the rules", report: "Writing the report"};
 const EXPLAIN = {mvp: "Downloads the latest pages from malegislature.gov, then checks every bill. A few minutes for a small committee.",
                  offline: "Applies the rules again to what has already been collected. Nothing is downloaded."};
-const RULES = {report_out_deadline: ["Reported out by the deadline", "reported on time"],
-  hearing_notice: ["Hearing announced with enough notice", "announced its hearing in time"],
-  summary_posted: ["Plain-language summary posted", "posted a summary"],
-  votes_posted: ["Committee votes posted", "posted its votes"], tenure_observed: ["Bill record found", "has a usable record"]};
 const ANSWER = {Met: ["Yes", "yes"], Unmet: ["No", "no"], Provisional: ["Not yet known", "wait"]};
 const LABEL = {"Compliant": ["Followed every rule", "yes"], "Non-Compliant": ["Missed a rule", "no"], "Provisional": ["Not yet known", "wait"]};
 const REASON = {not_yet_due: "The deadline has not passed yet.", missing_data: "Some information is missing.",
@@ -229,7 +225,7 @@ const owedCount = (counts) => Object.values(counts || {}).reduce((a, b) => a + b
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const EASTERN = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit"});
 const eastern = (iso) => EASTERN.format(new Date(iso));
-let options, overview = [], results = null, filter = "all", shown = 50, current = null, control = null, running = false;
+let RULES = {}, options, overview = [], results = null, filter = "all", shown = 50, current = null, control = null, running = false;
 
 async function getJson(url, init) {
   const r = await fetch(url, init); const body = await r.json();
@@ -240,6 +236,7 @@ const committeeLabel = (c) => c.name.replace(/^(Joint|House|Senate) Committee on
 
 async function init() {
   options = await getJson("/api/options");
+  RULES = options.requirements;
   const s = options.session;
   $("session").textContent = `${s}th General Court, ${2025 + 2 * (s - 194)}-${2026 + 2 * (s - 194)}`;
   const select = $("committee");

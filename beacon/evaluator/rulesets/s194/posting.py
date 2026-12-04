@@ -15,10 +15,10 @@ from beacon.domain.ids import Chamber
 from beacon.domain.local_time import LEGISLATURE_TZ, local_date
 from beacon.domain.observations import DocumentKind, PublicBasis
 from beacon.domain.provenance import ClauseRef, RuleSource
+from beacon.domain.requirements import RequirementId
 from beacon.evaluator.facts import BillFacts, DocumentEvidence, Tenure
 from beacon.evaluator.rulesets.base import Obligation
 from beacon.evaluator.rulesets.s194.notice import RULES_EFFECTIVE
-from beacon.evaluator.rulesets.s194.requirements import S194Requirement
 
 JR1D_P14 = ClauseRef(RuleSource.JOINT, "1D", 14)
 HR17B_P1 = ClauseRef(RuleSource.HOUSE, "17B", 1)
@@ -69,7 +69,7 @@ def _tolerance_step(late_after: datetime) -> DerivationStep:
 
 
 def _judge(
-    requirement_id: str,
+    requirement_id: RequirementId,
     obligation: Obligation,
     window: _Window,
     evidence: DocumentEvidence | None,
@@ -146,7 +146,7 @@ def _judge(
     )
 
 
-def _obligation(requirement_id: str, tenure: Tenure) -> Obligation:
+def _obligation(requirement_id: RequirementId, tenure: Tenure) -> Obligation:
     return Obligation(
         obligation_id=f"{tenure.tenure_id}:{requirement_id}",
         requirement_id=requirement_id,
@@ -163,7 +163,7 @@ def _chamber(tenure: Tenure) -> Chamber:
 class VotesPosted:
     """Joint (JR 1D) and House (HR 17B) committee votes: posted within 48 hours."""
 
-    requirement_id: str = S194Requirement.VOTES_POSTED.value
+    requirement_id: RequirementId = RequirementId.VOTES_POSTED
     clauses: tuple[ClauseRef, ...] = (JR1D_P14, HR17B_P1)
 
     def obligations(self, facts: BillFacts, tenure: Tenure) -> list[Obligation]:
@@ -253,7 +253,7 @@ class VotesPosted:
 class SummaryPosted:
     """A plain-language summary must be on the website before the hearing."""
 
-    requirement_id: str = S194Requirement.SUMMARY_POSTED.value
+    requirement_id: RequirementId = RequirementId.SUMMARY_POSTED
     clauses: tuple[ClauseRef, ...] = (JR1C_P3,)
 
     def awaits(self, facts: BillFacts, tenure: Tenure) -> bool:

@@ -1,6 +1,6 @@
 """Joint committee report-out deadlines (Joint Rules 10 and 30, House Rule 27)."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from beacon.domain.evaluation import (
@@ -14,10 +14,10 @@ from beacon.domain.evidence import EvidenceRef
 from beacon.domain.ids import Chamber
 from beacon.domain.local_time import local_date
 from beacon.domain.provenance import ClauseRef, RuleSource
+from beacon.domain.requirements import RequirementId
 from beacon.evaluator.calendar import AnnualSession, SessionCalendar, Weekday
 from beacon.evaluator.facts import BillFacts, Tenure
 from beacon.evaluator.rulesets.base import Obligation
-from beacon.evaluator.rulesets.s194.requirements import S194Requirement
 
 JR10_P1 = ClauseRef(RuleSource.JOINT, "10", 1)
 JR10_P2 = ClauseRef(RuleSource.JOINT, "10", 2)
@@ -39,10 +39,10 @@ class _Deadline:
 
 @dataclass(frozen=True)
 class ReportOutDeadline:
-    """Joint committees must make final report by the filing branch's deadline."""
+    """Joint committees must make final report by the filing branch's deadline,
+    in the General Court of the bill evaluated."""
 
-    calendar: SessionCalendar = field(default_factory=lambda: SessionCalendar(194))
-    requirement_id: str = S194Requirement.REPORT_OUT_DEADLINE.value
+    requirement_id: RequirementId = RequirementId.REPORT_OUT_DEADLINE
     clauses: tuple[ClauseRef, ...] = (JR10_P1, JR10_P2, HR27_P2, HR27_P3, JR30)
 
     def awaits(self, facts: BillFacts, tenure: Tenure) -> bool:
@@ -67,16 +67,17 @@ class ReportOutDeadline:
     ) -> RequirementResult:
         """Compare the tenure's report or discharge against its deadline."""
         today = local_date(as_of)
+        cal = SessionCalendar(facts.bill.session)
         if facts.bill.filed_in != Chamber.HOUSE:
-            deadline = self._senate_deadline(tenure, facts.bill.filed_in)
-        elif (late_hcf := self._late_hcf_deadline(facts, tenure)) is not None:
+            deadline = self._senate_deadline(cal, tenure, facts.bill.filed_in)
+        elif (late_hcf := self._late_hcf_deadline(cal, facts, tenure)) is not None:
             deadline = late_hcf
         else:
-            deadline = self._house_deadline(tenure, today)
-        return self._outcome(obligation, tenure, self._cap_at_end(deadline), today)
+            deadline = self._house_deadline(cal, tenure, today)
+        return self._outcome(obligation, tenure, self._cap_at_end(cal, deadline), today)
 
-    def _cap_at_end(self, deadline: _Deadline) -> _Deadline:
-        end = self.calendar.last_day()
+    def _cap_at_end(self, cal: SessionCalendar, deadline: _Deadline) -> _Deadline:
+        end = cal.last_day()
         if deadline.due <= end.value:
             return deadline
         step = DerivationStep(
@@ -89,10 +90,11 @@ class ReportOutDeadline:
         )
         return replace(deadline, due=end.value, steps=(*deadline.steps, step))
 
-    def _late_hcf_deadline(self, facts: BillFacts, tenure: Tenure) -> _Deadline | None:
+    def _late_hcf_deadline(
+        self, cal: SessionCalendar, facts: BillFacts, tenure: Tenure
+    ) -> _Deadline | None:
         if tenure.committee_id != HEALTH_CARE_FINANCING:
             return None
-        cal = self.calendar
         cutoff = cal.nth_weekday(3, Weekday.WEDNESDAY, 3, AnnualSession.SECOND)
         if tenure.referred_on <= cutoff.value:
             return None
@@ -134,8 +136,9 @@ class ReportOutDeadline:
         )
         return _Deadline(due.value, steps, (prior.referral,))
 
-    def _house_deadline(self, tenure: Tenure, today: date) -> _Deadline:
-        cal = self.calendar
+    def _house_deadline(
+        self, cal: SessionCalendar, tenure: Tenure, today: date
+    ) -> _Deadline:
         december = cal.nth_weekday(3, Weekday.WEDNESDAY, 12, AnnualSession.FIRST)
         cutoff = cal.nth_weekday(3, Weekday.WEDNESDAY, 3, AnnualSession.SECOND)
         steps = [
@@ -240,8 +243,9 @@ class ReportOutDeadline:
             )
         return _Deadline(due, tuple(steps), tuple(evidence))
 
-    def _senate_deadline(self, tenure: Tenure, filed_in: Chamber) -> _Deadline:
-        cal = self.calendar
+    def _senate_deadline(
+        self, cal: SessionCalendar, tenure: Tenure, filed_in: Chamber
+    ) -> _Deadline:
         referred = tenure.referred_on
         steps = [
             DerivationStep(

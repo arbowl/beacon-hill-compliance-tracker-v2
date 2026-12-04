@@ -7,7 +7,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from beacon.domain.evaluation import RequirementResult, TenureEvaluation
-from beacon.evaluator.rulesets.s194.requirements import S194Requirement
+from beacon.domain.requirements import RequirementId
 from beacon.reporters.base import ReportInput
 
 
@@ -52,7 +52,7 @@ def _report_out(evaluation: TenureEvaluation) -> RequirementResult | None:
         (
             r
             for r in evaluation.results
-            if r.requirement_id == S194Requirement.REPORT_OUT_DEADLINE
+            if r.requirement_id == RequirementId.REPORT_OUT_DEADLINE
         ),
         None,
     )
