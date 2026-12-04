@@ -7,7 +7,10 @@ from pathlib import Path
 from beacon.domain.provenance import Clause, ClauseRef, RuleSource
 
 _HALF = chr(0xBD)
-_RULE_START = re.compile(r"^\s*(\d+)([A-Z]*(?:\s*" + _HALF + r")?)\s*\.\s+(.*)$")
+_RULE_START = re.compile(
+    r"^\s*(?P<number>\d+)(?P<suffix>[A-Z]*(?:\s*" + _HALF + r")?)"
+    r"(?:\s*(?P<subsection>\(\d+\)))?\s*\.\s+(?P<body>.*)$"
+)
 _NOTE_ONLY = re.compile(r"^\[[^\]]*\]$")
 _HEADING_MAX_LEN = 80
 
@@ -41,8 +44,9 @@ def _blocks(text: str) -> list[list[str]]:
 def parse_rules(text: str) -> dict[str, tuple[str, ...]]:
     """Split rule text into {rule number: paragraphs}, in document order.
 
-    A rule starts at a paragraph beginning "N." or "NA." whose number is greater
-    than the previous rule's. Paragraphs consisting only of a bracketed note are
+    A rule starts at a paragraph beginning "N.", "NA." or "NA (1)." whose number
+    is greater than the previous rule's; a "(1)" subsection marker stays in the
+    first paragraph's text. Paragraphs consisting only of a bracketed note are
     dropped, as is a short trailing heading before the next rule.
     """
     rules: dict[str, list[str]] = {}
@@ -52,12 +56,13 @@ def parse_rules(text: str) -> dict[str, tuple[str, ...]]:
         paragraph = " ".join(line.strip() for line in block)
         match = _RULE_START.match(block[0])
         if match:
-            key = _sort_key(int(match.group(1)), match.group(2))
+            key = _sort_key(int(match["number"]), match["suffix"])
             if key > last_key:
-                current = f"{match.group(1)}{key[1]}"
+                current = f"{match['number']}{key[1]}"
                 last_key = key
+                lead = [match["subsection"]] if match["subsection"] else []
                 body = " ".join(
-                    [match.group(3).strip()] + [s.strip() for s in block[1:]]
+                    lead + [match["body"].strip()] + [s.strip() for s in block[1:]]
                 )
                 rules[current] = [body]
                 continue

@@ -7,14 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.2] - 2026-12-04
 
+### Fixed
+
+- The plain-language summary requirement now cites Joint Rule 1C (2), where it is
+  found. It was cited as Joint Rule 1B, which requires a hearing on each matter: the
+  rule text loader missed the "1C (1)." heading and read all of Joint Rule 1C as part
+  of 1B. The quoted rule text was already correct and no classifications change.
+
 ### Changed
 
 - Report-out deadlines are now capped at the final day of the General Court
   (January 5, 2027 for the 194th), the eve of the next one convening. A late
   referral's 60 days or an extension could compute a later date, but a matter
   not reported by then never will be. The derivation shows the cap as its own
-  step. No classifications change today; only the due dates shown for those
-  matters move earlier.
+  step. No classifications change, the due dates shown for those
+  matters just move earlier.
 
 ## [2.2.1] - 2026-12-01
 

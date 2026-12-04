@@ -2,7 +2,7 @@
 
 Checks whether Massachusetts Legislature committees follow their own rules, bill by
 bill: reporting by the deadline (JR 10, HR 27), announcing hearings in advance
-(JR 1D, SR 12, HR 17A), posting a plain-language summary (JR 1B), and posting
+(JR 1D, SR 12, HR 17A), posting a plain-language summary (JR 1C), and posting
 committee votes (JR 1D, HR 17B). Every verdict cites the rule text it was judged
 against. Data comes from the public site, malegislature.gov.
 

@@ -1,4 +1,4 @@
-"""Posting requirements: committee votes (JR 1D para 14), summaries (JR 1B para 4)."""
+"""Posting requirements: committee votes (JR 1D para 14), summaries (JR 1C para 3)."""
 
 import re
 from dataclasses import dataclass
@@ -30,7 +30,7 @@ VOTE_RULES_EFFECTIVE = {
 """When each chamber's vote-posting rule took effect: the House adopted its rules
 on February 25, 2025, and the joint rules were adopted on June 26, 2025. Votes
 taken earlier are exempt, as hearings announced before the joint rules are."""
-JR1B_P4 = ClauseRef(RuleSource.JOINT, "1B", 4)
+JR1C_P3 = ClauseRef(RuleSource.JOINT, "1C", 3)
 BILLS_IN_THE_THIRD_READING = "H36"
 """Examines and corrects bills ordered to a third reading (House Rule 22), reporting
 changes as amendments; it takes no vote on the legislation for HR 17B to record."""
@@ -254,7 +254,7 @@ class SummaryPosted:
     """A plain-language summary must be on the website before the hearing."""
 
     requirement_id: str = S194Requirement.SUMMARY_POSTED.value
-    clauses: tuple[ClauseRef, ...] = (JR1B_P4,)
+    clauses: tuple[ClauseRef, ...] = (JR1C_P3,)
 
     def awaits(self, facts: BillFacts, tenure: Tenure) -> bool:
         """Owed only for a hearing, which a committee need not hold."""
@@ -283,7 +283,7 @@ class SummaryPosted:
                     description="Plain-language summary due on the website before "
                     "the hearing",
                     value=hearing,
-                    clause=JR1B_P4,
+                    clause=JR1C_P3,
                     role=StepRole.BASE_DUE,
                 ),
             ),
