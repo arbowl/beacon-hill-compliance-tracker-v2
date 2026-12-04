@@ -253,6 +253,36 @@ def test_compound_row_reports_before_referring():
     assert facts.tenures_for("H33")[0].referred_on == date(2025, 5, 1)
 
 
+def test_report_referring_back_to_the_holding_committee_is_not_its_report():
+    # H846: before House Ways and Means since 2025-09-02, then on 2026-02-11
+    # "Committee recommended bill ought to pass and referred to the committee on
+    # House Ways and Means", then Ways and Means' own report the same day.
+    back = "Committee recommended bill ought to pass and referred to the committee on"
+    obs = history(
+        "H846",
+        [
+            row("2025-09-02", A.REFERRED, "H34"),
+            [
+                row("2026-02-11", A.REFERRED, "H34", text=back),
+                row("2026-02-11", A.REPORTED, text=back),
+                row("2026-02-11", A.STEERING_REFERRAL, "H34", text=back),
+            ],
+            row(
+                "2026-02-11",
+                A.REPORTED,
+                text="Committee recommended ought to pass with an amendment",
+            ),
+            row("2026-02-11", A.REFERRED, "H52"),
+        ],
+    )
+    facts = project(BillKey(194, "H846"), [obs])
+    (h34,) = facts.tenures_for("H34")
+    assert h34.tenure_id == "194/H846:H34:2025-09-02"
+    assert h34.report is not None
+    assert h34.report.evidence.row_index == 2
+    assert h34.discharged_on is None
+
+
 def test_repeated_history_row_is_read_once():
     reported = [
         row("2025-12-01", A.REFERRED, "S30", branch=Branch.SENATE, text="Reported"),

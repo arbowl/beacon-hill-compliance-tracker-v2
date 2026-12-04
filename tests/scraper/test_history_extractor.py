@@ -60,6 +60,33 @@ def test_recommendation_to_place_on_file_is_a_report(text: str):
     assert [t for t, _ in classify(text)] == [A.REPORTED]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Spot check 20261204T223542Z-s76302 item 11 (S3032 before J40).
+        "Committee recommended ought to be adopted",
+        "Committee recommended ought NOT to be adopted",
+        "Committee recommended ought to pass",
+        "Committee recommended ought NOT to pass",
+    ],
+)
+def test_committee_recommendation_is_a_report(text: str):
+    assert [t for t, _ in classify(text)] == [A.REPORTED]
+
+
+def test_recommended_bill_ought_to_pass_is_a_report_and_referral():
+    # Spot check 20261204T223542Z-s76302 item 43 (H4340 before J24).
+    text = (
+        "Committee recommended bill ought to pass and referred to the committee "
+        "on House Ways and Means"
+    )
+    kinds = classify(text)
+    assert A.REPORTED in [t for t, _ in kinds]
+    referrals = [d for t, d in kinds if t == A.REFERRED]
+    assert [d["committee_id"] for d in referrals] == ["H34"]
+    assert classify(text) == classify(text.replace("recommended bill", "recommended"))
+
+
 @pytest.mark.parametrize("text", ["Placed on file", "Placed on file, in concurrence"])
 def test_chamber_placing_on_file_is_not_a_report(text: str):
     assert A.REPORTED not in [t for t, _ in classify(text)]

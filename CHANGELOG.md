@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   found. It was cited as Joint Rule 1B, which requires a hearing on each matter: the
   rule text loader missed the "1C (1)." heading and read all of Joint Rule 1C as part
   of 1B. The quoted rule text was already correct and no classifications change.
+- A committee's recommendation that an order or resolution "ought to be adopted"
+  (or "ought not to be adopted") is now recognized as its final report. Such a
+  report, as on S3032 before the Joint Committee on Rules, was read as an
+  unknown action, and the matter judged as never reported. "Committee
+  recommended bill ought to pass and referred to …", as on H4340 before Health
+  Care Financing, is now read as a report and a referral, not as a discharge.
+  Where such a row refers the bill to the committee already holding it, as on
+  H846 and H76 before House Ways and Means, it neither ends nor reopens that
+  committee's tenure; the committee's own report that follows closes it. Bill
+  histories are re-extracted (extractor version 12).
 
 ### Changed
 
@@ -32,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not reported by then never will be. The derivation shows the cap as its own
   step. No classifications change, the due dates shown for those
   matters just move earlier.
+- The committees on Rules of the two branches, acting concurrently, no longer
+  owe a posted roll call. Joint Rule 1D binds joint standing committees, special
+  joint committees and joint special committees; the Rules committees are none of
+  these, and the joint rules that do bind them (Joint Rules 10 and 30) name them
+  beside joint committees, as 1D does not. Their report-out deadline under Joint
+  Rule 10 still applies. In the December 4 data, 74 referrals lose an Unmet
+  vote requirement and, with the report fix above, 89 of the committee's 139
+  Non-Compliant referrals become Compliant. Ruleset version 12.
 
 ## [2.2.1] - 2026-12-01
 

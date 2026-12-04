@@ -205,8 +205,14 @@ def create_action_nodes() -> list[ActionNode]:
                 ),
                 re.compile(r"Reported\s+favorably\s+by\s+committee", re.I),
                 re.compile(r"Reported\s+adversely\s+by\s+committee", re.I),
-                re.compile(r"Committee\s+recommended\s+ought\s+to\s+pass", re.I),
-                re.compile(r"Committee\s+recommended\s+ought\s+NOT\s+to\s+pass", re.I),
+                # "ought (not) to pass" for bills, "ought (not) to be adopted" for
+                # orders and resolutions; the House sometimes writes "recommended
+                # bill ought to pass".
+                re.compile(
+                    r"Committee\s+recommended\s+(?:bill\s+)?ought\s+(?:NOT\s+)?"
+                    r"to\s+(?:pass|be\s+adopted)",
+                    re.I,
+                ),
                 # A committee's report recommending the matter be placed on file is
                 # its final report; the bare "Placed on file" is the chamber's vote.
                 re.compile(
@@ -590,8 +596,8 @@ def create_action_nodes() -> list[ActionNode]:
             category="referral-committee",
             patterns=[
                 re.compile(
-                    r"Committee\s+recommended\s+ought\s+to\s+pass\s+and\s+referred\s+to\s+the\s+"
-                    r"committee\s+on\s+(?P<committee>.+)",
+                    r"Committee\s+recommended\s+(?:bill\s+)?ought\s+to\s+pass\s+and\s+"
+                    r"referred\s+to\s+the\s+committee\s+on\s+(?P<committee>.+)",
                     re.I,
                 ),
             ],

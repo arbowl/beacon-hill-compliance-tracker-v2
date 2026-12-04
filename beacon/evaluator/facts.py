@@ -589,8 +589,29 @@ def _tenures(
         for r in rows
         if r.action_type in HEARING_ACTIONS and r.hearing_date is not None
     }
+    # A row that reports and refers the bill to the committee already holding it
+    # ("Committee recommended bill ought to pass and referred to the committee on
+    # House Ways and Means" while before Ways and Means) neither ends nor reopens
+    # that committee's tenure; the committee's real report follows. Keyed by date
+    # too: a supplied referral shares its anchor's row but not its date.
+    referred_to: dict[tuple[int, date], set[str]] = {}
     for r in rows:
+        if r.action_type == ActionType.REFERRED and r.committee_id:
+            key = (r.row_index, r.action_date)
+            referred_to.setdefault(key, set()).add(r.committee_id)
+    back_to_holder: set[tuple[int, date]] = set()
+    for r in rows:
+        if (r.row_index, r.action_date) in back_to_holder:
+            continue
         ref = EvidenceRef(observation_id=obs.observation_id, row_index=r.row_index)
+        if (
+            r.action_type in TERMINAL_ACTIONS
+            and current is not None
+            and current in referred_to.get((r.row_index, r.action_date), ())
+            and _open(builders, current) is not None
+        ):
+            back_to_holder.add((r.row_index, r.action_date))
+            continue
         if r.action_type in REFERRAL_ACTIONS and r.committee_id:
             if (
                 current
