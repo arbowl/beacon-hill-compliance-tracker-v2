@@ -8,7 +8,7 @@ from beacon.evaluator.rulesets.s194.report_out import ReportOutDeadline
 
 RULESET = Ruleset(
     ruleset_id="s194",
-    version="10",
+    version="11",
     requirements=(
         ReportOutDeadline(),
         HearingNotice(),

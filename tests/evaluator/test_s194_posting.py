@@ -1,4 +1,4 @@
-"""Session 194 posting: votes (JR 1D para 14) and summaries (JR 1B para 4).
+"""Session 194 posting: votes (JR 1D para 14) and summaries (JR 1C para 3).
 
 Policy: present and not proven late is Met; Unmet only when posting is shown to be
 3 or more days late (by an absence observation, or by the date the document could
@@ -21,7 +21,7 @@ from beacon.evaluator.rulesets.s194.posting import SummaryPosted, VotesPosted
 from tests.builders import ET, document, history, row, search
 
 JR1D_P14 = ClauseRef(RuleSource.JOINT, "1D", 14)
-JR1B_P4 = ClauseRef(RuleSource.JOINT, "1B", 4)
+JR1C_P3 = ClauseRef(RuleSource.JOINT, "1C", 3)
 HEARD = [
     row("2025-02-01", A.REFERRED, "J19"),
     row("2025-02-01", A.HEARING_SCHEDULED, "J19", hearing_date="2025-04-08"),
@@ -177,7 +177,7 @@ class TestSummaryPosted:
         assert result.status == S.MET
         assert "verified" in result.detail
         assert result.due == date(2025, 4, 8)
-        assert cites(result, JR1B_P4)
+        assert cites(result, JR1C_P3)
 
     def test_present_before_tracking_is_presumed_met(self):
         docs = [search("H1", D.SUMMARY, "2025-11-18T02:00", found=True)]
