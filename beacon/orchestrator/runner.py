@@ -1,7 +1,7 @@
 """Runs a plan or stage for a set of committees; shared by every front end."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, time
 from importlib.metadata import version
 from pathlib import Path
@@ -28,7 +28,6 @@ from beacon.config import Settings
 from beacon.domain.events import CommitteeStarted, PlanFinished, PlanStarted
 from beacon.domain.ids import Chamber
 from beacon.domain.local_time import LEGISLATURE_TZ
-from beacon.evaluator.clauses import ClauseIndex
 from beacon.orchestrator import stages
 from beacon.orchestrator.stages import Context
 from beacon.ports.events import EventSink
@@ -43,6 +42,11 @@ PLANS: dict[str, tuple[Stage, ...]] = {
     "mvp": (Stage.COLLECT, Stage.SCRAPE, Stage.REEXTRACT, Stage.EVALUATE, Stage.REPORT),
     "offline": (Stage.REEXTRACT, Stage.EVALUATE, Stage.REPORT),
 }
+
+
+def noon_at_state_house(day: date) -> datetime:
+    """The moment an as-of date stands for."""
+    return datetime.combine(day, time(12), LEGISLATURE_TZ)
 
 
 class RunRequest(BaseModel):
@@ -78,7 +82,7 @@ class RunRequest(BaseModel):
         """Noon at the State House on the as-of date."""
         if self.as_of is None:
             return None
-        return datetime.combine(self.as_of, time(12), LEGISLATURE_TZ)
+        return noon_at_state_house(self.as_of)
 
 
 def configure_logging(settings: Settings) -> None:
@@ -115,17 +119,16 @@ def build_context(settings: Settings, extra_sinks: Sequence[EventSink] = ()) -> 
         blobs=FileBlobStore(settings.blob_dir),
         fetcher=HttpFetcher(clock, f.min_interval, f.timeout, f.retries),
         clock=clock,
-        clauses=ClauseIndex.load(settings.rules_dir),
+        clauses=settings.rules.load_clauses(settings.rules_dir),
         events=EventBus(sinks),
     )
 
 
 def _reporters(ctx: Context, v1: Path | None) -> list[Reporter]:
-    reporters: list[Reporter] = [
-        JsonReporter(),
-        AuditReporter(ctx.clauses),
-        SiteBundleReporter(ctx.clauses),
-    ]
+    """Site bundles only for a publishable ruleset, the only kind the site takes."""
+    reporters: list[Reporter] = [JsonReporter(), AuditReporter(ctx.clauses)]
+    if ctx.ruleset.publishable:
+        reporters.append(SiteBundleReporter(ctx.clauses))
     if v1 is not None:
         reporters.append(V1ParityReporter(v1))
     return reporters
@@ -135,19 +138,28 @@ ALL_COMMITTEES = "all"
 CHAMBER_SCOPES: dict[str, Chamber] = {c.value.lower(): c for c in Chamber}
 
 
-def _scope(ctx: Context, request: RunRequest) -> tuple[str, ...]:
-    committees = request.committees or ctx.settings.committees
+def resolve_scope(
+    committees: Sequence[str], listed: Callable[[], Sequence[str]]
+) -> tuple[str, ...]:
+    """Committee ids, with "all" and chamber scopes expanded over listed(), which
+    is called only when one is present."""
     chambers = {CHAMBER_SCOPES[c] for c in committees if c in CHAMBER_SCOPES}
     if ALL_COMMITTEES not in committees and not chambers:
         return tuple(committees)
-    if Stage.COLLECT in request.stages:
-        listed = stages.collect_committees(ctx)
-    else:
-        known = ctx.store.inventory.committees(ctx.settings.session)
-        listed = [c.committee_id for c in known]
+    known = listed()
     if ALL_COMMITTEES in committees:
-        return tuple(listed)
-    return tuple(c for c in listed if Chamber.from_prefix(c[0]) in chambers)
+        return tuple(known)
+    return tuple(c for c in known if Chamber.from_prefix(c[0]) in chambers)
+
+
+def _scope(ctx: Context, request: RunRequest) -> tuple[str, ...]:
+    def listed() -> Sequence[str]:
+        if Stage.COLLECT in request.stages:
+            return stages.collect_committees(ctx)
+        known = ctx.store.inventory.committees(ctx.settings.session)
+        return [c.committee_id for c in known]
+
+    return resolve_scope(request.committees or ctx.settings.committees, listed)
 
 
 def execute(ctx: Context, request: RunRequest) -> list[Path]:
@@ -233,18 +245,26 @@ def push(
     client: httpx.Client,
     committees: Sequence[str] | None = None,
 ) -> PushOutcome:
-    """Send the changelog, then the newest bundle of each committee.
+    """Send the changelog, then the newest bundle of each committee under the
+    configured ruleset.
 
-    Every committee with a bundle is sent if none are named.
+    Every committee with a bundle is sent if none are named. Raises PushError for
+    a ruleset that is not publishable, or a bundle made under another ruleset.
     """
+    if not settings.rules.publishable:
+        raise site_push.PushError(f"Ruleset {settings.ruleset} is not publishable")
     try:
         notes = changelog.load(settings.site.changelog, version("beacon"))
     except changelog.ChangelogError as exc:
         raise site_push.PushError(f"{settings.site.changelog}: {exc}") from exc
-    paths = site_push.latest_bundles(settings.report_dir, committees)
+    paths = site_push.latest_bundles(settings.ruleset_report_dir, committees)
     bundles = [site_push.load_bundle(p) for p in paths.values()]
     if not bundles:
         raise site_push.PushError("No bundles to push; run report first")
+    if stray := sorted({b.ruleset_id for b in bundles} - {settings.ruleset}):
+        raise site_push.PushError(
+            f"Bundles made under {', '.join(stray)}, not {settings.ruleset}"
+        )
     manifest = site_push.manifest(bundles, version("beacon"), SystemClock().now())
     pusher = site_push.SitePusher(client)
     notes_state = pusher.push_changelog(notes)

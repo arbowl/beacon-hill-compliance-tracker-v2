@@ -19,15 +19,40 @@ from beacon.domain.evaluation import (
 from beacon.domain.ids import BillKey
 from beacon.domain.observations import ActionType as A
 from beacon.domain.provenance import ClauseRef, RuleSource
+from beacon.domain.requirements import RequirementId
 from beacon.evaluator.clauses import ClauseIndex
 from beacon.evaluator.engine import evaluate
 from beacon.evaluator.facts import BillFacts, Tenure, project
-from beacon.evaluator.rulesets.base import Obligation, Ruleset
+from beacon.evaluator.rulesets.base import (
+    Obligation,
+    Requirement,
+    Ruleset,
+    SessionNotCovered,
+)
 from beacon.evaluator.rulesets.s194.report_out import ReportOutDeadline
 from tests.builders import history, row
 
 ET = ZoneInfo("America/New_York")
-RULESET = Ruleset("s194-report-out", "1", (ReportOutDeadline(),), default_roll_up)
+
+
+def ruleset_of(
+    ruleset_id: str,
+    *requirements: Requirement,
+    roll_up=default_roll_up,
+    sessions: frozenset[int] = frozenset({194}),
+) -> Ruleset:
+    return Ruleset(
+        ruleset_id=ruleset_id,
+        version="1",
+        sessions=sessions,
+        rules_text="s194",
+        publishable=False,
+        requirements=requirements,
+        roll_up=roll_up,
+    )
+
+
+RULESET = ruleset_of("s194-report-out", ReportOutDeadline())
 RUN = UUID(int=1)
 HEARD = [
     row("2025-02-01", A.REFERRED, "J19"),
@@ -99,7 +124,7 @@ def test_missing_tenure_is_provisional_missing_data(clause_index):
 
 @dataclass(frozen=True)
 class _AlwaysMet:
-    requirement_id: str = "always_met"
+    requirement_id: RequirementId = RequirementId.HEARING_NOTICE
     clauses: tuple[ClauseRef, ...] = ()
     cite: ClauseRef | None = None
 
@@ -129,7 +154,7 @@ def _all_met(results: Sequence[RequirementResult]) -> ComplianceLabel:
 
 def test_swapped_ruleset_reevaluates_same_facts(clause_index):
     facts = facts_for(HEARD)
-    alternative = Ruleset("alt", "1", (_AlwaysMet(),), _all_met)
+    alternative = ruleset_of("alt", _AlwaysMet(), roll_up=_all_met)
     (original,) = run(facts, "2025-06-01", clause_index)
     (swapped,) = run(facts, "2025-06-01", clause_index, ruleset=alternative)
     assert original.label == ComplianceLabel.NON_COMPLIANT
@@ -144,7 +169,7 @@ def test_citing_nonexistent_clause_fails_loudly(clause_index):
             facts_for(HEARD),
             "2025-06-01",
             clause_index,
-            ruleset=Ruleset("bad", "1", (bogus,), _all_met),
+            ruleset=ruleset_of("bad", bogus, roll_up=_all_met),
         )
 
 
@@ -174,3 +199,14 @@ def test_bill_carried_by_vehicle_is_not_judged(clause_index):
     alone = project(BillKey(194, "S185"), [rider])
     (missing,) = run(alone, "2026-06-01", clause_index)
     assert missing.results[0].reason == ProvisionalReason.MISSING_DATA
+
+
+def test_session_outside_ruleset_is_refused(clause_index):
+    later = ruleset_of("later", ReportOutDeadline(), sessions=frozenset({195}))
+    with pytest.raises(SessionNotCovered, match="covers session 195, not 194"):
+        run(facts_for(HEARD), "2025-06-01", clause_index, ruleset=later)
+
+
+def test_requirement_twice_in_a_ruleset_is_refused():
+    with pytest.raises(ValueError, match="appears twice"):
+        ruleset_of("twice", ReportOutDeadline(), ReportOutDeadline())

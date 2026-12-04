@@ -22,16 +22,10 @@ from beacon.domain.evaluation import (
 )
 from beacon.domain.evidence import EvidenceRef
 from beacon.domain.inventory import BillRecord
+from beacon.domain.requirements import REQUIREMENT_TEXT, RequirementId
 from beacon.evaluator.clauses import ClauseIndex
 from beacon.reporters.base import EvidenceItem, ReportInput, run_identity
 
-REQUIREMENT_NAMES = {
-    "report_out_deadline": "Reported out by the deadline",
-    "hearing_notice": "Hearing announced with enough notice",
-    "summary_posted": "Plain-language summary posted",
-    "votes_posted": "Committee votes posted",
-    "tenure_observed": "Bill record found",
-}
 LABEL_TEXT = {
     ComplianceLabel.COMPLIANT: "Compliant",
     ComplianceLabel.NON_COMPLIANT: "Non-Compliant",
@@ -148,9 +142,7 @@ class AuditReporter:
     def _requirement(
         self, result: RequirementResult, evidence: Mapping[EvidenceRef, EvidenceItem]
     ) -> str:
-        name = escape(
-            REQUIREMENT_NAMES.get(result.requirement_id, result.requirement_id)
-        )
+        name = escape(REQUIREMENT_TEXT[result.requirement_id].title)
         detail = _plain(result.detail)
         if result.status == RequirementStatus.UNMET:
             cited = "".join(self._citation(c) for c in result.clauses)
@@ -223,7 +215,7 @@ class AuditReporter:
         else:
             came = f"Referred {_long(item.referred_on)}"
         if item.awaiting:
-            names = ", ".join(REQUIREMENT_NAMES.get(a, a) for a in item.awaiting)
+            names = ", ".join(REQUIREMENT_TEXT[a].title for a in item.awaiting)
             text += f" Owed once the committee acts: {names}."
         return (
             f"<li><strong>{escape(_bill_label(bill_id))}</strong>: "
@@ -232,12 +224,12 @@ class AuditReporter:
         )
 
     def _rule_table(self, evaluations: list[TenureEvaluation]) -> str:
-        totals: dict[str, Counter[RequirementStatus]] = {}
+        totals: dict[RequirementId, Counter[RequirementStatus]] = {}
         for e in evaluations:
             for r in e.results:
                 totals.setdefault(r.requirement_id, Counter())[r.status] += 1
         rows = "".join(
-            f"<tr><td>{escape(REQUIREMENT_NAMES.get(k, k))}</td>"
+            f"<tr><td>{escape(REQUIREMENT_TEXT[k].title)}</td>"
             f'<td class="met">{t[RequirementStatus.MET]}</td>'
             f'<td class="unmet">{t[RequirementStatus.UNMET]}</td>'
             f'<td class="waiting">{t[RequirementStatus.PROVISIONAL]}</td></tr>'

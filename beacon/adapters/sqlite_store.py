@@ -403,6 +403,18 @@ class SqliteObservations:
             ).fetchall()
         return [Observation.model_validate_json(r[0]) for r in rows]
 
+    def for_committee(
+        self, session: int, committee_id: str, kind: ObservationKind
+    ) -> list[Observation]:
+        """One committee's observations of a kind within a session."""
+        with self._db.lock:
+            rows = self._db.conn.execute(
+                "SELECT payload_json FROM observations WHERE session = ? "
+                "AND committee_id = ? AND kind = ? ORDER BY observed_at",
+                (session, committee_id, kind.value),
+            ).fetchall()
+        return [Observation.model_validate_json(r[0]) for r in rows]
+
     def exists(
         self, capture_id: UUID, extractor_id: str, extractor_version: int
     ) -> bool:

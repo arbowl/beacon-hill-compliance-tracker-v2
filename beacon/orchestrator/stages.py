@@ -38,14 +38,13 @@ from beacon.domain.observations import (
 from beacon.evaluator.clauses import ClauseIndex
 from beacon.evaluator.engine import evaluate as evaluate_facts
 from beacon.evaluator.engine import no_requirements
-from beacon.evaluator.facts import project
+from beacon.evaluator.facts import BillFacts, project
 from beacon.evaluator.rulesets.base import Ruleset
-from beacon.evaluator.rulesets.s194.ruleset import RULESET as S194
 from beacon.ports.blobs import BlobStore
 from beacon.ports.clock import Clock
 from beacon.ports.events import EventSink
 from beacon.ports.fetcher import Fetcher, FetchResult
-from beacon.ports.store import RunStatus, Stage
+from beacon.ports.store import RunStatus, Stage, Store
 from beacon.reporters.base import (
     CommitteeOutput,
     EvidenceItem,
@@ -59,7 +58,6 @@ from beacon.scraper.documents.observe import Fetched
 from beacon.scraper.history import extractor as history
 from beacon.scraper.history.committees import get_committee
 
-RULESETS: dict[str, Ruleset] = {S194.ruleset_id: S194}
 _BILL_URL = re.compile(r"/Bills/(\d+)/([HS]\d+)$", re.I)
 
 
@@ -78,6 +76,11 @@ class Context:
     clock: Clock
     clauses: ClauseIndex
     events: EventSink = field(default_factory=EventBus)
+
+    @property
+    def ruleset(self) -> Ruleset:
+        """The configured ruleset, whose rule text clauses holds."""
+        return self.settings.rules
 
 
 class Tracker:
@@ -994,38 +997,44 @@ def reextract(ctx: Context) -> UUID:
     return _run(ctx, Stage.REEXTRACT, work, scope=scope, total=total)
 
 
-def _committee_hearings(ctx: Context, committee_id: str) -> list[Observation]:
-    return [
-        o
-        for o in ctx.store.observations.of_kind(ObservationKind.HEARING)
-        if o.committee_id == committee_id
-    ]
+def bill_projector(
+    store: Store, session: int, committee_id: str, as_of: datetime
+) -> Callable[[BillRecord], BillFacts]:
+    """Projects bills before a committee from stored observations as of a moment,
+    with the committee's hearings of the session read once for all of them."""
+    hearing_pages = store.observations.for_committee(
+        session, committee_id, ObservationKind.HEARING
+    )
+
+    def histories(bill_id: str) -> list[Observation]:
+        return store.observations.for_bill(
+            session, bill_id, ObservationKind.BILL_HISTORY
+        )
+
+    def facts(bill: BillRecord) -> BillFacts:
+        return project(
+            BillKey(bill.session, bill.bill_id),
+            store.observations.for_bill(session, bill.bill_id),
+            hearing_pages,
+            as_of=as_of,
+            vehicle_history=histories,
+        )
+
+    return facts
 
 
 def evaluate(ctx: Context, committee_id: str, as_of: datetime | None = None) -> UUID:
     """Evaluate every inventoried bill from stored observations only."""
     s = ctx.settings
-    ruleset = RULESETS[s.ruleset]
+    ruleset = ctx.ruleset
     moment = as_of or ctx.clock.now()
     bills = ctx.store.inventory.bills_for(s.session, committee_id)
-    hearing_pages = _committee_hearings(ctx, committee_id)
-
-    def histories(bill_id: str) -> list[Observation]:
-        return ctx.store.observations.for_bill(
-            s.session, bill_id, ObservationKind.BILL_HISTORY
-        )
+    project_bill = bill_projector(ctx.store, s.session, committee_id, moment)
 
     def work(tracker: Tracker) -> dict[str, int]:
         labels: Counter[str] = Counter()
         for bill in bills:
-            observations = ctx.store.observations.for_bill(s.session, bill.bill_id)
-            facts = project(
-                BillKey(bill.session, bill.bill_id),
-                observations,
-                hearing_pages,
-                as_of=moment,
-                vehicle_history=histories,
-            )
+            facts = project_bill(bill)
             evaluations = evaluate_facts(
                 facts, committee_id, ruleset, ctx.clauses, moment, tracker.run_id
             )
@@ -1137,7 +1146,7 @@ def report(ctx: Context, committee_id: str, reporters: list[Reporter]) -> list[P
 
     def work(tracker: Tracker) -> dict[str, int]:
         for reporter in reporters:
-            written.extend(reporter.write(payload, s.report_dir))
+            written.extend(reporter.write(payload, s.ruleset_report_dir))
             tracker.step(type(reporter).__name__, "written")
         return {"files": len(written)}
 

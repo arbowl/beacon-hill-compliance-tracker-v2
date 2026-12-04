@@ -177,7 +177,7 @@ def test_push_reports_site_errors(ctx: Context):  # noqa: F811
 def test_roll_up_matches_contract(statuses: tuple[RequirementStatus, ...]):
     results = [
         RequirementResult(
-            requirement_id="r",
+            requirement_id="hearing_notice",
             obligation_id=f"o{i}",
             status=s,
             reason="missing_data" if s == RequirementStatus.PROVISIONAL else None,

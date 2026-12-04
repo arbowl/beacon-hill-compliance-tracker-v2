@@ -11,6 +11,7 @@ from beacon.domain.evaluation import NoRequirements, TenureEvaluation
 from beacon.domain.ids import BillKey
 from beacon.domain.observations import ObservationKind
 from beacon.domain.provenance import ClauseRef
+from beacon.domain.requirements import REQUIREMENT_TEXT
 from beacon.evaluator.clauses import ClauseIndex
 from beacon.evaluator.facts import project
 from beacon.gui.control import ControlPreferences, resolve
@@ -47,6 +48,9 @@ def options(settings: Settings, store: SqliteStore) -> dict[str, Any]:
     return {
         "session": settings.session,
         "ruleset": settings.ruleset,
+        "requirements": {
+            r.value: [t.title, t.met] for r, t in REQUIREMENT_TEXT.items()
+        },
         "data_dir": str(settings.data_dir),
         "plans": {name: [s.value for s in stages] for name, stages in PLANS.items()},
         "stages": [s.value for s in Stage],
@@ -129,10 +133,10 @@ def _owed_nothing_view(item: NoRequirements) -> dict[str, Any]:
 
 def _latest_audit(settings: Settings, committee_id: str) -> str | None:
     """Browser path of the newest audit report for a committee, if any."""
-    reports = sorted(settings.report_dir.glob(f"*/{committee_id}_audit.html"))
+    reports = sorted(settings.ruleset_report_dir.glob(f"*/{committee_id}_audit.html"))
     if not reports:
         return None
-    return f"/reports/{reports[-1].parent.name}/{reports[-1].name}"
+    return "/reports/" + reports[-1].relative_to(settings.report_dir).as_posix()
 
 
 def _latest_run(
@@ -225,11 +229,9 @@ def bill_detail(
     """Facts, evaluation with clause text, and the observations behind them."""
     bill = BillKey(settings.session, bill_id)
     observations = store.observations.for_bill(settings.session, bill.bill_id)
-    hearings = [
-        o
-        for o in store.observations.of_kind(ObservationKind.HEARING)
-        if o.committee_id == committee_id
-    ]
+    hearings = store.observations.for_committee(
+        settings.session, committee_id, ObservationKind.HEARING
+    )
     facts = project(
         bill,
         observations,
