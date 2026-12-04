@@ -4,8 +4,9 @@ Finders, in order: the bill page's tabs; report vote PDFs linked from the bill p
 the Committee Vote tab of a new draft or study order the bill accompanied, or of a
 bill that reported it in part (except deadline study orders, which the chair
 reports without a vote); documents attached to the committee's hearings, sorted
-into summaries and vote records by title; and documents on the committee's Documents tab, sorted when collected. A
-search is exhaustive when every finder ran and none of its fetches failed.
+into summaries and vote records by title; and documents on the committee's
+Documents tab, sorted when collected. A search is exhaustive when every finder ran
+and none of its fetches failed.
 """
 
 import re

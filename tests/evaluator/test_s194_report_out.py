@@ -22,6 +22,7 @@ from tests.builders import history, row
 
 ET = ZoneInfo("America/New_York")
 HR27_P2 = ClauseRef(RuleSource.HOUSE, "27", 2)
+HR27_P3 = ClauseRef(RuleSource.HOUSE, "27", 3)
 JR10_P2 = ClauseRef(RuleSource.JOINT, "10", 2)
 JR30 = ClauseRef(RuleSource.JOINT, "30", 1)
 
@@ -164,21 +165,45 @@ class TestHouseRule27:
         result = check("H1", heard("2025-03-04"), "2025-03-01")
         assert result.status == S.PROVISIONAL
         assert result.reason == ProvisionalReason.NOT_YET_DUE
-        assert result.due == date(2026, 3, 18)
+        assert result.due == date(2027, 1, 5)
 
     def test_unheard_before_march_cutoff_is_provisional(self):
         result = check("H1", [row("2025-02-01", A.REFERRED, "J19")], "2025-10-01")
         assert result.status == S.PROVISIONAL
-        assert result.resolves_on == date(2026, 3, 18)
+        assert result.resolves_on == date(2027, 1, 5)
 
     def test_unheard_reported_before_cutoff_is_met(self):
         rows = [row("2025-02-01", A.REFERRED, "J19"), row("2025-11-01", A.STUDY_ORDER)]
         assert check("H1", rows, "2026-04-01").status == S.MET
 
-    def test_unheard_unreported_after_cutoff_is_unmet(self):
+    def test_unheard_unreported_after_march_cutoff_awaits_hearing(self):
         result = check("H1", [row("2025-02-01", A.REFERRED, "J19")], "2026-03-19")
+        assert result.status == S.PROVISIONAL
+        assert result.due == date(2027, 1, 5)
+
+    def test_unheard_reported_after_march_cutoff_is_met(self):
+        rows = [row("2025-02-01", A.REFERRED, "J19"), row("2026-05-01", A.STUDY_ORDER)]
+        assert check("H1", rows, "2026-06-01").status == S.MET
+
+    def test_referred_after_march_cutoff_is_not_late_on_referral(self):
+        rows = [row("2026-10-22", A.REFERRED, "J19")]
+        result = check("H1", rows, "2026-12-04")
+        assert result.status == S.PROVISIONAL
+        assert result.due == date(2027, 1, 5)
+
+    def test_referred_after_march_cutoff_due_60_days_after_hearing(self):
+        result = check("H1", heard("2026-06-01", referred="2026-04-01"), "2026-06-02")
+        assert result.due == date(2026, 7, 31)
+
+    def test_referred_after_march_cutoff_hearing_due_capped_at_session_end(self):
+        result = check("H1", heard("2026-12-01", referred="2026-10-22"), "2026-12-04")
+        assert result.due == date(2027, 1, 5)
+
+    def test_unheard_unreported_at_session_end_is_unmet(self):
+        result = check("H1", [row("2025-02-01", A.REFERRED, "J19")], "2027-01-06")
         assert result.status == S.UNMET
-        assert result.due == date(2026, 3, 18)
+        assert result.due == date(2027, 1, 5)
+        assert any(s.clause == HR27_P3 for s in result.derivation)
 
 
 class TestHouseRule27HealthCareFinancing:
