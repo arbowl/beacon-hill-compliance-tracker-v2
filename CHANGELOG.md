@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.2] - 2026-12-04
+
+### Changed
+
+- Report-out deadlines are now capped at the final day of the General Court
+  (January 5, 2027 for the 194th), the eve of the next one convening. A late
+  referral's 60 days or an extension could compute a later date, but a matter
+  not reported by then never will be. The derivation shows the cap as its own
+  step. No classifications change today; only the due dates shown for those
+  matters move earlier.
+
 ## [2.2.1] - 2026-12-01
 
 ### Fixed
