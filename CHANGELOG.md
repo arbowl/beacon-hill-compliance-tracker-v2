@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-12-05
+
+### Fixed
+
+- The plain-language summary requirement (Joint Rule 1C (2)) no longer applies to
+  hearings held before the joint rules were adopted on June 26, 2025. Hearing
+  notice and vote posting already exempted events before that date; the summary
+  rule, adopted with them, did not, so a bill heard in spring 2025 with no summary
+  on the website was judged Unmet under a rule not yet in force. Such a summary is
+  now Met as exempt, with the adoption date shown as its own step. In the
+  December 5 data, 206 referrals on 206 bills move from Unmet to Met, and 30
+  referrals (on 30 bills) become Compliant from Non-Compliant; another 2,282
+  summaries already Met for pre-adoption hearings now say exempt. Ruleset
+  version 13.
+
 ## [2.3.0] - 2026-12-04
 
 ### Fixed

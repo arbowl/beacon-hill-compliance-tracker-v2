@@ -8,7 +8,7 @@ from beacon.evaluator.rulesets.s194.report_out import ReportOutDeadline
 
 RULESET = Ruleset(
     ruleset_id="s194",
-    version="12",
+    version="13",
     sessions=frozenset({194}),
     rules_text="s194",
     publishable=True,

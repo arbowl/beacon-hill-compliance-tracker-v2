@@ -145,8 +145,9 @@ def test_full_pipeline(ctx: Context):
     assert report_out["requirement_id"] == "report_out_deadline"
     assert {c["ref"]["rule"] for c in report_out["clauses"]} == {"10"}
     results = {r["requirement_id"]: r for r in s1168["tenures"][0]["requirements"]}
+    # Heard April 8, 2025, before the joint rules took effect: exempt.
     assert results["summary_posted"]["status"] == "Met"
-    assert "presumed" in results["summary_posted"]["detail"]
+    assert "exempt" in results["summary_posted"]["detail"]
     assert results["votes_posted"]["status"] == "Met"
     assert results["hearing_notice"]["status"] == "Met"
 
