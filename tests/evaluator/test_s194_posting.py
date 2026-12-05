@@ -27,6 +27,11 @@ HEARD = [
     row("2025-02-01", A.HEARING_SCHEDULED, "J19", hearing_date="2025-04-08"),
 ]
 REPORTED = [*HEARD, row("2025-07-22", A.REPORTED, "J19")]
+SUMMARY_HEARD = [
+    row("2025-02-01", A.REFERRED, "J19"),
+    row("2025-08-25", A.HEARING_SCHEDULED, "J19", hearing_date="2025-09-08"),
+]
+"""Heard after the joint rules took effect, so the summary rule applies."""
 
 
 def results(requirement, rows: list[dict], docs: list[Observation], as_of: str):
@@ -187,53 +192,94 @@ class TestVotesPosted:
 
 class TestSummaryPosted:
     def test_posted_before_hearing_is_verified_met(self):
-        docs = [search("H1", D.SUMMARY, "2025-04-01T02:00", found=True)]
-        result = one(SummaryPosted(), HEARD, docs, "2025-05-01")
+        docs = [search("H1", D.SUMMARY, "2025-09-01T02:00", found=True)]
+        result = one(SummaryPosted(), SUMMARY_HEARD, docs, "2025-10-01")
         assert result.status == S.MET
         assert "verified" in result.detail
-        assert result.due == date(2025, 4, 8)
+        assert result.due == date(2025, 9, 8)
         assert cites(result, JR1C_P3)
 
     def test_present_before_tracking_is_presumed_met(self):
         docs = [search("H1", D.SUMMARY, "2025-11-18T02:00", found=True)]
-        result = one(SummaryPosted(), HEARD, docs, "2025-11-18")
+        result = one(SummaryPosted(), SUMMARY_HEARD, docs, "2025-11-18")
         assert result.status == S.MET
         assert "presumed" in result.detail
 
     def test_shown_late_by_absence_is_unmet(self):
         docs = [
-            search("H1", D.SUMMARY, "2025-04-12T02:00"),
-            search("H1", D.SUMMARY, "2025-04-13T02:00", found=True),
+            search("H1", D.SUMMARY, "2025-09-12T02:00"),
+            search("H1", D.SUMMARY, "2025-09-13T02:00", found=True),
         ]
-        assert one(SummaryPosted(), HEARD, docs, "2025-05-01").status == S.UNMET
+        result = one(SummaryPosted(), SUMMARY_HEARD, docs, "2025-10-01")
+        assert result.status == S.UNMET
 
     def test_absent_within_tolerance_then_found_is_met(self):
         docs = [
-            search("H1", D.SUMMARY, "2025-04-09T02:00"),
-            search("H1", D.SUMMARY, "2025-04-10T02:00", found=True),
+            search("H1", D.SUMMARY, "2025-09-09T02:00"),
+            search("H1", D.SUMMARY, "2025-09-10T02:00", found=True),
         ]
-        assert one(SummaryPosted(), HEARD, docs, "2025-05-01").status == S.MET
+        result = one(SummaryPosted(), SUMMARY_HEARD, docs, "2025-10-01")
+        assert result.status == S.MET
 
     def test_created_after_tolerance_is_unmet(self):
         docs = [
             search("H1", D.SUMMARY, "2025-11-18T02:00", found=True),
             document(
-                "H1", D.SUMMARY, "2025-11-18T02:00", created_at="2025-05-01T09:00"
+                "H1", D.SUMMARY, "2025-11-18T02:00", created_at="2025-10-01T09:00"
             ),
         ]
-        assert one(SummaryPosted(), HEARD, docs, "2025-11-18").status == S.UNMET
+        result = one(SummaryPosted(), SUMMARY_HEARD, docs, "2025-11-18")
+        assert result.status == S.UNMET
 
     def test_never_found_is_unmet(self):
         docs = [search("H1", D.SUMMARY, "2025-11-18T02:00")]
-        assert one(SummaryPosted(), HEARD, docs, "2025-11-18").status == S.UNMET
+        result = one(SummaryPosted(), SUMMARY_HEARD, docs, "2025-11-18")
+        assert result.status == S.UNMET
 
     def test_future_hearing_is_not_yet_due(self):
-        result = one(SummaryPosted(), HEARD, [], "2025-04-01")
+        result = one(SummaryPosted(), SUMMARY_HEARD, [], "2025-09-01")
         assert (result.status, result.reason) == (S.PROVISIONAL, R.NOT_YET_DUE)
 
     def test_no_hearing_has_no_obligation(self):
         rows = [row("2025-02-01", A.REFERRED, "J19")]
         assert results(SummaryPosted(), rows, [], "2025-11-18") == []
+
+
+class TestSummaryBeforeTheRules:
+    """A summary owed before a hearing held before the joint rules (adopted
+    June 26, 2025) is exempt, as notices and votes before them are."""
+
+    @staticmethod
+    def _heard(on: str) -> list[dict]:
+        return [
+            row("2025-02-01", A.REFERRED, "J19"),
+            row("2025-02-01", A.HEARING_SCHEDULED, "J19", hearing_date=on),
+        ]
+
+    def test_hearing_before_joint_rules_is_exempt(self):
+        docs = [search("H1", D.SUMMARY, "2025-11-18T02:00")]
+        result = one(SummaryPosted(), self._heard("2025-06-25"), docs, "2025-11-18")
+        assert result.status == S.MET
+        assert "exempt" in result.detail
+        assert cites(result, JR1C_P3)
+        assert any(
+            s.role == StepRole.TOLERANCE and s.value == date(2025, 6, 26)
+            for s in result.derivation
+        )
+
+    def test_hearing_on_adoption_day_is_judged(self):
+        docs = [search("H1", D.SUMMARY, "2025-11-18T02:00")]
+        result = one(SummaryPosted(), self._heard("2025-06-26"), docs, "2025-11-18")
+        assert result.status == S.UNMET
+
+    def test_first_hearing_governs(self):
+        rows = [
+            *self._heard("2025-05-12"),
+            row("2025-09-01", A.HEARING_SCHEDULED, "J19", hearing_date="2025-09-15"),
+        ]
+        docs = [search("H1", D.SUMMARY, "2025-11-18T02:00")]
+        result = one(SummaryPosted(), rows, docs, "2025-11-18")
+        assert result.status == S.MET and "exempt" in result.detail
 
 
 class TestChamberCommitteeVotes:

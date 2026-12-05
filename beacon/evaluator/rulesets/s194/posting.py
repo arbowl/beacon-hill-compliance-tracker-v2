@@ -31,6 +31,9 @@ VOTE_RULES_EFFECTIVE = {
 on February 25, 2025, and the joint rules were adopted on June 26, 2025. Votes
 taken earlier are exempt, as hearings announced before the joint rules are."""
 JR1C_P3 = ClauseRef(RuleSource.JOINT, "1C", 3)
+SUMMARY_RULE_EFFECTIVE = RULES_EFFECTIVE
+"""The plain-language summary rule (JR 1C (2)) came with the joint rules adopted on
+June 26, 2025. A summary owed before an earlier hearing is exempt."""
 BILLS_IN_THE_THIRD_READING = "H36"
 """Examines and corrects bills ordered to a third reading (House Rule 22), reporting
 changes as amendments; it takes no vote on the legislation for HR 17B to record."""
@@ -152,6 +155,35 @@ def _judge(
     )
 
 
+def _exempt(
+    requirement_id: RequirementId,
+    obligation: Obligation,
+    trigger: DerivationStep,
+    effective: date,
+    clause: ClauseRef,
+    rule_note: str,
+    detail: str,
+    evidence: DocumentEvidence | None,
+) -> RequirementResult:
+    """Met: the triggering event came before the rule took effect."""
+    return RequirementResult(
+        requirement_id=requirement_id,
+        obligation_id=obligation.obligation_id,
+        status=RequirementStatus.MET,
+        detail=detail,
+        derivation=(
+            trigger,
+            DerivationStep(
+                description=rule_note,
+                value=effective,
+                clause=clause,
+                role=StepRole.TOLERANCE,
+            ),
+        ),
+        evidence=(*obligation.triggered_by, *(evidence.evidence if evidence else ())),
+    )
+
+
 def _obligation(requirement_id: RequirementId, tenure: Tenure) -> Obligation:
     return Obligation(
         obligation_id=f"{tenure.tenure_id}:{requirement_id}",
@@ -210,32 +242,19 @@ class VotesPosted:
             voted_on, basis = tenure.report.reported_on, "Vote date unknown; reported"
         effective = VOTE_RULES_EFFECTIVE[_chamber(tenure)]
         if voted_on < effective:
-            return RequirementResult(
-                requirement_id=self.requirement_id,
-                obligation_id=obligation.obligation_id,
-                status=RequirementStatus.MET,
-                detail=(
-                    f"Voted {voted_on}, before the posting rule took effect "
-                    f"{effective}: exempt"
+            return _exempt(
+                self.requirement_id,
+                obligation,
+                DerivationStep(
+                    description=basis, value=voted_on, role=StepRole.TRIGGER
                 ),
-                derivation=(
-                    DerivationStep(
-                        description=basis, value=voted_on, role=StepRole.TRIGGER
-                    ),
-                    DerivationStep(
-                        description=(
-                            f"Vote posting rule in effect for votes from {effective}; "
-                            "earlier votes are exempt"
-                        ),
-                        value=effective,
-                        clause=_VOTE_CLAUSE[_chamber(tenure)],
-                        role=StepRole.TOLERANCE,
-                    ),
-                ),
-                evidence=(
-                    *obligation.triggered_by,
-                    *(evidence.evidence if evidence else ()),
-                ),
+                effective,
+                _VOTE_CLAUSE[_chamber(tenure)],
+                f"Vote posting rule in effect for votes from {effective}; "
+                "earlier votes are exempt",
+                f"Voted {voted_on}, before the posting rule took effect "
+                f"{effective}: exempt",
+                evidence,
             )
         due = _end_of(voted_on) + VOTE_WINDOW
         window = _Window(
@@ -278,8 +297,25 @@ class SummaryPosted:
     def check(
         self, obligation: Obligation, facts: BillFacts, tenure: Tenure, as_of: datetime
     ) -> RequirementResult:
-        """Judge the summary's posting against the first hearing."""
+        """Judge the summary's posting against the first hearing, unless that
+        hearing came before the summary rule took effect."""
         hearing = tenure.hearing_dates()[0]
+        evidence = facts.document(DocumentKind.SUMMARY, tenure.committee_id)
+        if hearing < SUMMARY_RULE_EFFECTIVE:
+            return _exempt(
+                self.requirement_id,
+                obligation,
+                DerivationStep(
+                    description="Hearing", value=hearing, role=StepRole.TRIGGER
+                ),
+                SUMMARY_RULE_EFFECTIVE,
+                JR1C_P3,
+                f"Summary rule in effect for hearings from "
+                f"{SUMMARY_RULE_EFFECTIVE}; earlier hearings are exempt",
+                f"Heard {hearing}, before the summary rule took effect "
+                f"{SUMMARY_RULE_EFFECTIVE}: exempt",
+                evidence,
+            )
         due = _start_of(hearing)
         window = _Window(
             due=due,
@@ -297,7 +333,6 @@ class SummaryPosted:
                 ),
             ),
         )
-        evidence = facts.document(DocumentKind.SUMMARY, tenure.committee_id)
         return _judge(
             self.requirement_id, obligation, window, evidence, as_of, "summary"
         )
