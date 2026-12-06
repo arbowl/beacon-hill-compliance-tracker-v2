@@ -1,16 +1,19 @@
 """The browser runner: a Starlette app over the same runner, store, and events."""
 
 import asyncio
+import logging
 import os
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ValidationError
 from starlette.applications import Starlette
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
@@ -38,6 +41,7 @@ from beacon.gui.jobs import (
     PushFunction,
     RunFunction,
 )
+from beacon.gui.restart import ProcessRestarter, Restarter
 from beacon.gui.scheduler import Scheduler
 from beacon.orchestrator import runner
 from beacon.orchestrator.runner import RunRequest
@@ -46,10 +50,16 @@ from beacon.ports.clock import Clock
 KEEPALIVE_SECONDS = 15.0
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
+_log = logging.getLogger(__name__)
+
 
 def create_app(config: Path, allowed_hosts: Sequence[str] = LOCAL_HOSTS) -> Starlette:
     """The app for a beacon.toml, answering only requests addressed to allowed_hosts."""
-    return build_app(load_settings(config), allowed_hosts=allowed_hosts)
+    return build_app(
+        load_settings(config),
+        allowed_hosts=allowed_hosts,
+        restarter=ProcessRestarter(config),
+    )
 
 
 def build_app(
@@ -59,8 +69,9 @@ def build_app(
     clock: Clock | None = None,
     allowed_hosts: Sequence[str] = LOCAL_HOSTS,
     environ: Mapping[str, str] = os.environ,
+    restarter: Restarter | None = None,
 ) -> Starlette:
-    """The app for explicit settings; the run, push, and clock are replaceable."""
+    """The app for explicit settings; run, push, clock, and restart are replaceable."""
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     clock = clock or SystemClock()
     preferences = PreferencesStore(settings.data_dir / PREFERENCES_FILE)
@@ -76,13 +87,15 @@ def build_app(
     store = SqliteStore(settings.db_path)
     blobs = FileBlobStore(settings.blob_dir)
     clauses = settings.rules.load_clauses(settings.rules_dir)
+    restarter = restarter or ProcessRestarter()
+    boot = uuid4().hex
     page = files("beacon.gui").joinpath("static/index.html").read_text(encoding="utf-8")
 
     async def index(_: Request) -> Response:
         return HTMLResponse(page)
 
     async def get_options(_: Request) -> Response:
-        return JSONResponse(views.options(settings, store))
+        return JSONResponse(views.options(settings, store) | {"boot": boot})
 
     def start_job(job: JobRequest) -> Response:
         try:
@@ -104,6 +117,38 @@ def build_app(
         if not _same_origin(request):
             return _forbidden()
         return start_job(JobRequest(push=True))
+
+    async def restart(request: Request) -> Response:
+        if not _same_origin(request):
+            return _forbidden()
+        try:
+            jobs.pause()
+        except JobBusyError as error:
+            return JSONResponse({"error": str(error)}, status_code=409)
+        problem = await run_in_threadpool(restarter.check)
+        if problem is not None:
+            jobs.resume()
+            return JSONResponse(
+                {"error": "The code on disk does not load", "detail": problem},
+                status_code=422,
+            )
+
+        def replace_process() -> None:
+            scheduled = scheduler.running
+            scheduler.stop()
+            try:
+                restarter.restart()
+            except Exception:
+                _log.exception("Restart failed; carrying on with the old code")
+            if scheduled:
+                scheduler.start()
+            jobs.resume()
+
+        return JSONResponse(
+            {"restarting": True},
+            status_code=202,
+            background=BackgroundTask(replace_process),
+        )
 
     async def get_job(_: Request) -> Response:
         return JSONResponse(jobs.state.model_dump(mode="json"))
@@ -220,6 +265,7 @@ def build_app(
             Route("/api/runs", start_run, methods=["POST"]),
             Route("/api/job", get_job),
             Route("/api/push", start_push, methods=["POST"]),
+            Route("/api/restart", restart, methods=["POST"]),
             Route("/api/control", get_control),
             Route("/api/schedule", put_schedule, methods=["PUT"]),
             Route("/api/target", put_target, methods=["PUT"]),

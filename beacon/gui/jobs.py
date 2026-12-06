@@ -124,6 +124,7 @@ class JobManager:
         self._lock = threading.Lock()
         self._state = JobState()
         self._thread: threading.Thread | None = None
+        self._paused = False
 
     @property
     def state(self) -> JobState:
@@ -135,6 +136,8 @@ class JobManager:
         with self._lock:
             if self._state.status == JobStatus.RUNNING:
                 raise JobBusyError("A job started from this page is still going")
+            if self._paused:
+                raise JobBusyError("The control center is restarting")
             try:
                 with RunLock(self._settings.data_dir):
                     pass
@@ -150,6 +153,20 @@ class JobManager:
                 target=self._work, args=(request,), name="beacon-job", daemon=True
             )
             self._thread.start()
+
+    def pause(self) -> None:
+        """Refuse new jobs until resume(); raises JobBusyError if one is going."""
+        with self._lock:
+            if self._state.status == JobStatus.RUNNING:
+                raise JobBusyError("Wait for the current job to finish")
+            if self._paused:
+                raise JobBusyError("The control center is already restarting")
+            self._paused = True
+
+    def resume(self) -> None:
+        """Accept jobs again after pause()."""
+        with self._lock:
+            self._paused = False
 
     def observe(self, event: RunEvent) -> None:
         """Fold a run event into the current job's progress."""

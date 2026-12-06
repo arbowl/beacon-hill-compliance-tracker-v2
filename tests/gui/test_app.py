@@ -1,5 +1,6 @@
 """The browser runner, driven through the same runner and store as the CLI."""
 
+import threading
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -23,7 +24,8 @@ from beacon.domain.events import (
 )
 from beacon.domain.ids import BillKey
 from beacon.gui.app import build_app
-from beacon.gui.jobs import JobProgress
+from beacon.gui.jobs import JobBusyError, JobProgress, JobRequest
+from beacon.gui.restart import ProcessRestarter
 from beacon.orchestrator.runner import PushOutcome, RunRequest
 from beacon.ports.events import EventSink
 from beacon.ports.store import RunStatus, Stage
@@ -313,6 +315,7 @@ def test_cross_origin_and_foreign_host_refused(settings: Settings):
         ("PUT", "/api/schedule"),
         ("POST", "/api/push"),
         ("POST", "/api/runs"),
+        ("POST", "/api/restart"),
     ]:
         assert client.request(method, path, json={}, headers=evil).status_code == 403
     same = client.put("/api/target", json={}, headers={"Origin": LOCAL})
@@ -366,3 +369,80 @@ def test_push_failure_is_reported_as_the_push_phase(settings: Settings):
     job = _client(app).get("/api/job").json()
     assert (job["status"], job["phase"]) == ("failed", "push")
     assert job["error"] == "HTTP 401 unauthorized: bad key"
+
+
+class FakeRestarter:
+    def __init__(self, problem: str | None = None) -> None:
+        self.problem = problem
+        self.app: Starlette | None = None
+        self.restarts = 0
+        self.refused: list[str] = []
+
+    def check(self) -> str | None:
+        return self.problem
+
+    def restart(self) -> None:
+        self.restarts += 1
+        assert self.app is not None
+        try:
+            self.app.state.jobs.start(JobRequest(push=True))
+        except JobBusyError as error:
+            self.refused.append(str(error))
+
+
+def test_restart_holds_off_jobs_then_replaces_the_process(settings: Settings):
+    restarter = FakeRestarter()
+    app = restarter.app = build_app(settings, FakeRunner(), restarter=restarter)
+    client = _client(app)
+    boot = client.get("/api/options").json()["boot"]
+    response = client.post("/api/restart")
+    assert response.status_code == 202
+    assert restarter.restarts == 1
+    assert restarter.refused == ["The control center is restarting"]
+    assert client.get("/api/options").json()["boot"] == boot
+    # The fake returned, as a failed exec would: the old process carries on.
+    assert client.post("/api/runs", json={"plan": "offline"}).status_code == 202
+
+
+def test_restart_refused_while_a_job_is_running(settings: Settings):
+    release = threading.Event()
+
+    def slow_runner(
+        settings: Settings, request: RunRequest, sinks: Sequence[EventSink]
+    ) -> list[Path]:
+        release.wait(5)
+        return []
+
+    restarter = FakeRestarter()
+    app = restarter.app = build_app(settings, slow_runner, restarter=restarter)
+    client = _client(app)
+    client.post("/api/runs", json={"plan": "offline"})
+    response = client.post("/api/restart")
+    release.set()
+    app.state.jobs.wait(5)
+    assert response.status_code == 409
+    assert response.json()["error"] == "Wait for the current job to finish"
+    assert restarter.restarts == 0
+
+
+def test_restart_refused_when_the_new_code_does_not_load(settings: Settings):
+    problem = "SyntaxError: invalid syntax"
+    restarter = FakeRestarter(problem)
+    app = restarter.app = build_app(settings, FakeRunner(), restarter=restarter)
+    client = _client(app)
+    response = client.post("/api/restart")
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": "The code on disk does not load",
+        "detail": problem,
+    }
+    assert restarter.restarts == 0
+    assert client.post("/api/runs", json={"plan": "offline"}).status_code == 202
+
+
+def test_process_restarter_checks_the_code_and_config(tmp_path: Path):
+    assert ProcessRestarter().check() is None
+    broken = tmp_path / "beacon.toml"
+    broken.write_text("ruleset = [unclosed\n", encoding="utf-8")
+    problem = ProcessRestarter(broken).check()
+    assert problem is not None and "TOML" in problem

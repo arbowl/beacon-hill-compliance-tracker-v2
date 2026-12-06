@@ -101,12 +101,16 @@
   .field input { display: block; width: 100%; margin-top: 4px; font: 400 16px var(--sans); padding: 8px 10px; border: 1px solid var(--line);
     border-radius: 6px; background: var(--paper); color: var(--ink); }
   .error { color: var(--no); }
+  .bar .right { display: flex; align-items: baseline; gap: 16px; }
+  .linkish:disabled { color: var(--faint); cursor: default; text-decoration: none; }
+  .detail { font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--panel); border-radius: 6px; padding: 10px 12px;
+            margin: 0 0 14px; max-height: 18em; overflow: auto; white-space: pre-wrap; }
   :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<div class="bar"><div class="wrap"><div class="brand">Beacon Hill <span>Compliance</span> Tracker</div><div class="session" id="session"></div></div></div>
+<div class="bar"><div class="wrap"><div class="brand">Beacon Hill <span>Compliance</span> Tracker</div><div class="right"><div class="session" id="session"></div><button class="linkish" id="restart" title="Load code changes by starting the control center again">Restart</button></div></div></div>
 
 <main class="wrap">
   <div id="control">
@@ -132,6 +136,7 @@
         <div class="state"><div class="dot" id="dot"></div><div class="word" id="word">Ready</div></div>
         <div class="which" id="which" hidden></div>
         <div class="now" id="now">Nothing is running.</div>
+        <pre class="detail" id="restart-detail" hidden></pre>
         <progress id="progress" hidden></progress>
         <ol class="steps" id="steps"></ol>
       </section>
@@ -225,7 +230,7 @@ const owedCount = (counts) => Object.values(counts || {}).reduce((a, b) => a + b
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const EASTERN = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit"});
 const eastern = (iso) => EASTERN.format(new Date(iso));
-let RULES = {}, options, overview = [], results = null, filter = "all", shown = 50, current = null, control = null, running = false;
+let RULES = {}, options, overview = [], results = null, filter = "all", shown = 50, current = null, control = null, running = false, restarting = false;
 
 async function getJson(url, init) {
   const r = await fetch(url, init); const body = await r.json();
@@ -247,7 +252,7 @@ async function init() {
   for (const c of sorted) select.add(new Option(committeeLabel(c), c.id));
   const first = sorted.find((c) => c.has_data); if (first) select.value = first.id;
   $("plan").onchange = renderPlan; select.onchange = renderPlan; renderPlan();
-  $("start").onclick = start;
+  $("start").onclick = start; $("restart").onclick = restartServer;
   const scheduled = $("sch-committee");
   scheduled.add(new Option(`the usual committees (${options.defaults.committees.join(", ")})`, ""));
   scheduled.add(new Option("every committee", options.all_committees));
@@ -289,7 +294,7 @@ function renderSteps(stages, active, done) {
 function setState(kind, word, now) {
   $("dot").className = `dot ${kind}`; $("word").textContent = word; if (now != null) $("now").textContent = now;
   running = kind === "running";
-  $("progress").hidden = !running; $("start").disabled = running;
+  $("progress").hidden = !running; $("start").disabled = running; renderRestart();
   if (!running) $("which").hidden = true;
   renderPushButton();
 }
@@ -321,6 +326,30 @@ async function start() {
     current = newRun(options.plans[request.plan]);
     renderSteps(current.stages, null, []); setState("running", "Running", "Starting...");
   } catch (error) { $("start-note").textContent = `Could not start: ${error.message}`; }
+}
+
+function renderRestart() {
+  $("restart").disabled = running || restarting;
+  $("restart").title = running ? "Restart once the current job finishes" : "Load code changes by starting the control center again";
+}
+
+async function restartServer() {
+  restarting = true; renderRestart(); $("restart-detail").hidden = true;
+  $("dot").className = "dot running"; $("word").textContent = "Restarting"; $("now").textContent = "Checking that the new code loads...";
+  const r = await fetch("/api/restart", {method: "POST"}).catch((error) => ({ok: false, json: async () => ({error: error.message})}));
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    restarting = false; setState("failed", "Not restarted", `${body.error || r.statusText}. The control center is still running the old code.`);
+    if (body.detail) { $("restart-detail").textContent = body.detail; $("restart-detail").hidden = false; }
+    return;
+  }
+  $("now").textContent = "Starting again with the new code...";
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    try { if ((await getJson("/api/options")).boot !== options.boot) { location.reload(); return; } } catch (_) { /* still starting */ }
+  }
+  restarting = false; setState("failed", "Not back", "The control center did not come back. Check the terminal where beacon serve runs.");
 }
 
 async function pollJob() {

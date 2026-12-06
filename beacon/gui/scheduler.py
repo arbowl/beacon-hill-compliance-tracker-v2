@@ -67,6 +67,11 @@ class Scheduler:
         with self._lock:
             return self._last
 
+    @property
+    def running(self) -> bool:
+        """Whether the background thread is checking the clock."""
+        return self._thread is not None
+
     def reschedule(self) -> None:
         """Recompute the next time from the current schedule."""
         with self._lock:
