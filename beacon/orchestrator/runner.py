@@ -38,6 +38,33 @@ from beacon.reporters.json_export import JsonReporter
 from beacon.reporters.site_bundle import SiteBundleReporter
 from beacon.reporters.v1_parity import V1ParityReporter
 
+_log = logging.getLogger(__name__)
+
+MAX_CONSECUTIVE_FAILURES = 3
+"""Committees in a row that may fail before a plan stops: the site is likely down."""
+
+
+class PlanIncomplete(stages.StageError):
+    """Some committees failed; the rest ran, and their reports are in written."""
+
+    def __init__(
+        self,
+        written: Sequence[Path],
+        failed: Sequence[tuple[str, str]],
+        stopped: bool = False,
+    ) -> None:
+        self.written = list(written)
+        self.failed = list(failed)
+        self.stopped = stopped
+        detail = "; ".join(f"{c}: {reason}" for c, reason in self.failed)
+        lead = (
+            f"Stopped after {MAX_CONSECUTIVE_FAILURES} committees in a row failed"
+            if stopped
+            else f"{len(self.failed)} committee(s) failed"
+        )
+        super().__init__(f"{lead}: {detail}")
+
+
 PLANS: dict[str, tuple[Stage, ...]] = {
     "mvp": (Stage.COLLECT, Stage.SCRAPE, Stage.REEXTRACT, Stage.EVALUATE, Stage.REPORT),
     "offline": (Stage.REEXTRACT, Stage.EVALUATE, Stage.REPORT),
@@ -90,7 +117,7 @@ def configure_logging(settings: Settings) -> None:
     log_dir = settings.data_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     root = logging.getLogger()
-    target = str(log_dir / "beacon.log")
+    target = str((log_dir / "beacon.log").resolve())
     if any(getattr(h, "baseFilename", None) == target for h in root.handlers):
         return
     handler = logging.FileHandler(target, encoding="utf-8")
@@ -165,6 +192,9 @@ def _scope(ctx: Context, request: RunRequest) -> tuple[str, ...]:
 def execute(ctx: Context, request: RunRequest) -> list[Path]:
     """Run the request committee by committee; returns report files written.
 
+    A committee whose stage fails is skipped and the rest still run; afterward
+    PlanIncomplete names the failures and carries the reports written. The plan
+    stops early once MAX_CONSECUTIVE_FAILURES committees fail in a row.
     Re-extraction spans all stored data and runs once, first. "all" means
     every committee the site lists, refreshed when collecting; "joint", "house"
     and "senate" mean only that chamber's committees among them.
@@ -180,6 +210,8 @@ def execute(ctx: Context, request: RunRequest) -> list[Path]:
         )
     )
     written: list[Path] = []
+    failed: list[tuple[str, str]] = []
+    in_a_row = 0
     done = 0
     status = RunStatus.FAILED
     try:
@@ -195,8 +227,19 @@ def execute(ctx: Context, request: RunRequest) -> list[Path]:
                     total=len(committees),
                 )
             )
-            written.extend(_committee(ctx, request, committee_id))
+            try:
+                written.extend(_committee(ctx, request, committee_id))
+            except stages.StageError as exc:
+                _log.warning("Committee %s failed, skipping it: %s", committee_id, exc)
+                failed.append((committee_id, str(exc)))
+                in_a_row += 1
+                if in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                    raise PlanIncomplete(written, failed, stopped=True) from exc
+                continue
+            in_a_row = 0
             done += 1
+        if failed:
+            raise PlanIncomplete(written, failed)
         status = RunStatus.SUCCEEDED
     finally:
         ctx.events.emit(

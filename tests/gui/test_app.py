@@ -26,7 +26,7 @@ from beacon.domain.ids import BillKey
 from beacon.gui.app import build_app
 from beacon.gui.jobs import JobBusyError, JobProgress, JobRequest
 from beacon.gui.restart import ProcessRestarter
-from beacon.orchestrator.runner import PushOutcome, RunRequest
+from beacon.orchestrator.runner import PlanIncomplete, PushOutcome, RunRequest
 from beacon.ports.events import EventSink
 from beacon.ports.store import RunStatus, Stage
 
@@ -369,6 +369,26 @@ def test_push_failure_is_reported_as_the_push_phase(settings: Settings):
     job = _client(app).get("/api/job").json()
     assert (job["status"], job["phase"]) == ("failed", "push")
     assert job["error"] == "HTTP 401 unauthorized: bad key"
+
+
+def test_incomplete_run_pushes_what_finished_then_fails(settings: Settings):
+    def partial(
+        settings: Settings, request: RunRequest, sinks: Sequence[EventSink]
+    ) -> list[Path]:
+        bundle = settings.data_dir / "J19.bundle.json.gz"
+        raise PlanIncomplete([bundle], [("H54", "Documents tab failed with status 0")])
+
+    pusher = FakePusher()
+    app = _app(settings, pusher, run=partial)
+    client = _client(app)
+    client.put("/api/target", json={"url": "https://a.example", "auto": True})
+    client.post("/api/runs", json={"plan": "offline"})
+    app.state.jobs.wait(5)
+    assert pusher.calls == [["J19"]]
+    job = client.get("/api/job").json()
+    assert (job["status"], job["phase"]) == ("failed", "run")
+    assert "H54: Documents tab failed with status 0" in job["error"]
+    assert job["pushed"]["run"]["status"] == "published"
 
 
 class FakeRestarter:

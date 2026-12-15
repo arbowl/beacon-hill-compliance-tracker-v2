@@ -197,18 +197,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         sinks.append(JsonLinesSink(sys.stdout))
     if not args.quiet:
         sinks.append(ConsoleSink(sys.stderr))
-    written: list[Path] = []
+    incomplete: runner.PlanIncomplete | None = None
     try:
-        for path in runner.run(settings, request, sinks):
-            print(f"  wrote {path}", file=sys.stderr)
-            written.append(path)
+        written = runner.run(settings, request, sinks)
     except RunLockedError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    except runner.PlanIncomplete as error:
+        written, incomplete = error.written, error
     except stages.StageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    for path in written:
+        print(f"  wrote {path}", file=sys.stderr)
     pushed = bundle_committees(written)
+    code = 0
     if args.command == "run" and pushed and not args.no_push and settings.site.url:
-        return _push(settings, pushed)
-    return 0
+        code = _push(settings, pushed)
+    if incomplete is not None:
+        print(f"error: {incomplete}", file=sys.stderr)
+        return 1
+    return code

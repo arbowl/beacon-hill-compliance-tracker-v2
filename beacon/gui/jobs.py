@@ -20,7 +20,7 @@ from beacon.domain.events import (
     RunEvent,
     RunStarted,
 )
-from beacon.orchestrator.runner import PushOutcome, RunRequest
+from beacon.orchestrator.runner import PlanIncomplete, PushOutcome, RunRequest
 from beacon.ports.clock import Clock
 from beacon.ports.events import EventSink
 
@@ -207,9 +207,17 @@ class JobManager:
         pushed: PushOutcome | None = None
         phase = JobPhase.RUN
         error: str | None = None
+        incomplete: PlanIncomplete | None = None
         try:
             if request.run is not None:
-                written = self._run_function(self._settings, request.run, self._sinks)
+                try:
+                    written = self._run_function(
+                        self._settings, request.run, self._sinks
+                    )
+                except PlanIncomplete as exc:
+                    # Push the committees that finished; report the rest below.
+                    _log.warning("Job %s incomplete: %s", request, exc)
+                    written, incomplete = exc.written, exc
             committees = None if request.run is None else bundle_committees(written)
             if request.push and (committees is None or committees):
                 phase = JobPhase.PUSH
@@ -222,6 +230,8 @@ class JobManager:
         except Exception as exc:
             _log.exception("Job %s failed during %s", request, phase)
             error = repr(exc)
+        if error is None and incomplete is not None:
+            phase, error = JobPhase.RUN, str(incomplete)
         state = JobState(
             status=JobStatus.SUCCEEDED if error is None else JobStatus.FAILED,
             request=request,

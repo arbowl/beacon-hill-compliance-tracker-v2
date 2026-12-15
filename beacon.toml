@@ -1,7 +1,7 @@
 data_dir = "data"
 base_url = "https://malegislature.gov"
 session = 194
-committees = ["J19"]
+committees = ["all"]
 ruleset = "s194"
 rules_dir = "rules"
 

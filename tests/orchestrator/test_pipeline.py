@@ -519,6 +519,57 @@ def test_chamber_scopes_keep_only_that_chambers_committees(
     assert plan.committees == expected
 
 
+def _empty_committee(ctx: Context, committee_id: str, documents: bool) -> None:
+    assert isinstance(ctx.fetcher, FixtureFetcher)
+    pages = ctx.fetcher.pages
+    pages[listing_url(BASE, 194, committee_id, 1, True)] = listing_html(())
+    pages[listing_url(BASE, 194, committee_id, 1, False)] = listing_html(())
+    pages[f"{BASE}/Committees/Detail/{committee_id}/Hearings"] = b"<p></p>"
+    if documents:
+        pages[committee_documents.documents_url(BASE, committee_id, 194)] = b"<p></p>"
+
+
+def test_failed_committee_is_skipped_and_the_rest_still_run(ctx: Context):
+    recording = Recording()
+    _empty_committee(ctx, "J45", documents=False)
+    with pytest.raises(runner.PlanIncomplete) as raised:
+        runner.execute(
+            replace(ctx, events=recording),
+            RunRequest(plan="mvp", committees=("J45", "J19")),
+        )
+    error = raised.value
+    assert [c for c, _ in error.failed] == ["J45"] and not error.stopped
+    assert "J45: Documents tab failed with status 404" in str(error)
+    assert error.written and all("J45" not in p.name for p in error.written)
+    assert any("J19" in p.name for p in error.written)
+    (finished,) = [e for e in recording.events if isinstance(e, PlanFinished)]
+    assert (finished.status, finished.committees_done) == ("failed", 1)
+
+
+def test_plan_stops_once_committees_fail_in_a_row(ctx: Context):
+    ids = [f"J{45 + n}" for n in range(runner.MAX_CONSECUTIVE_FAILURES)]
+    for committee_id in ids:
+        _empty_committee(ctx, committee_id, documents=False)
+    with pytest.raises(runner.PlanIncomplete) as raised:
+        runner.execute(ctx, RunRequest(plan="mvp", committees=(*ids, "J19")))
+    assert raised.value.stopped and [c for c, _ in raised.value.failed] == ids
+    assert raised.value.written == []
+
+
+def test_logging_handler_added_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import logging
+
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.chdir(tmp_path)
+    settings = Settings(data_dir=Path("data"), base_url=BASE, committees=("J19",))
+    runner.configure_logging(settings)
+    runner.configure_logging(settings)
+    files = [h for h in root.handlers if hasattr(h, "baseFilename")]
+    assert len(files) == 1
+    files[0].close()
+
+
 def test_plan_reports_committee_progress(ctx: Context):
     recording = Recording()
     observed = replace(ctx, events=recording)
